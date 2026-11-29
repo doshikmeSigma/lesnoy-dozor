@@ -1,0 +1,14 @@
+{
+ "product": "Лесной дозор",
+ "subtitle": "Прогноз риска пожаров и очередь очагов для диспетчера",
+ "region": "Иркутская область",
+ "period": "2021–2025",
+ "default_date": "2025-07-12",
+ "rows": 3846,
+ "dates": 163,
+ "model": "LightGBM v4 ensemble",
+ "model_detail": "3 конфигурации × 3 seed",
+ "features": 140,
+ "spatial_cv_pr": 0.586,
+ "calibration_ece": 0.014
+}

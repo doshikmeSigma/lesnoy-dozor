@@ -1,0 +1,316 @@
+{
+ "v2_val": {
+  "name": "v2_val",
+  "n": 4854,
+  "pos": 809,
+  "roc": 0.8156,
+  "pr": 0.6291,
+  "brier": 0.0949,
+  "base": 0.1667,
+  "pos_top10": 0.4289,
+  "area_top10": 0.4649,
+  "pos_top20": 0.6007,
+  "area_top20": 0.5045,
+  "pos_top30": 0.6922,
+  "area_top30": 0.5336,
+  "pos_top50": 0.8158,
+  "area_top50": 0.6528
+ },
+ "v2_test": {
+  "name": "v2_test",
+  "n": 3846,
+  "pos": 641,
+  "roc": 0.8456,
+  "pr": 0.6193,
+  "brier": 0.0955,
+  "base": 0.1667,
+  "pos_top10": 0.415,
+  "area_top10": 0.4083,
+  "pos_top20": 0.6318,
+  "area_top20": 0.4907,
+  "pos_top30": 0.7395,
+  "area_top30": 0.5577,
+  "pos_top50": 0.8674,
+  "area_top50": 0.731
+ },
+ "v2_importance": [
+  {
+   "feature": "prev_fire_dist_km",
+   "gain": 6756.123400449753
+  },
+  {
+   "feature": "isdm_dist_7d",
+   "gain": 4904.852573156357
+  },
+  {
+   "feature": "isdm_prev_dist_km",
+   "gain": 4138.559958934784
+  },
+  {
+   "feature": "settlement_distance_near",
+   "gain": 2832.7399501800537
+  },
+  {
+   "feature": "lesnichestvo_near",
+   "gain": 2541.5827536582947
+  },
+  {
+   "feature": "aviation_zone_near",
+   "gain": 2527.5580797195435
+  },
+  {
+   "feature": "days_since_fire_10km",
+   "gain": 1907.6353182792664
+  },
+  {
+   "feature": "temperature_2m_mean",
+   "gain": 1411.1143763065338
+  },
+  {
+   "feature": "fire_5km_3d",
+   "gain": 1330.9806988239288
+  },
+  {
+   "feature": "weather_dist_km",
+   "gain": 1320.363590836525
+  },
+  {
+   "feature": "cell_lat",
+   "gain": 1173.2105784416199
+  },
+  {
+   "feature": "vpd_kpa",
+   "gain": 1164.5556001663208
+  },
+  {
+   "feature": "wind_dir_cos",
+   "gain": 1126.9951207637787
+  },
+  {
+   "feature": "wind_ms",
+   "gain": 1115.4202630519867
+  },
+  {
+   "feature": "soil_anom_7d",
+   "gain": 1078.4230390787125
+  },
+  {
+   "feature": "precip_3d",
+   "gain": 998.7063879966736
+  },
+  {
+   "feature": "soil_moisture_0_to_7cm_mean",
+   "gain": 996.2677272558212
+  },
+  {
+   "feature": "doy",
+   "gain": 968.7105298042297
+  },
+  {
+   "feature": "wind_dir_sin",
+   "gain": 964.3435006141663
+  },
+  {
+   "feature": "year",
+   "gain": 951.5084218978882
+  },
+  {
+   "feature": "cell_lon",
+   "gain": 929.4788091182709
+  },
+  {
+   "feature": "precip_30d",
+   "gain": 867.3957841396332
+  },
+  {
+   "feature": "windmax_3d",
+   "gain": 855.9098696708679
+  },
+  {
+   "feature": "les_fire_count_prev",
+   "gain": 845.608291387558
+  },
+  {
+   "feature": "relative_humidity_2m_mean",
+   "gain": 834.903000831604
+  },
+  {
+   "feature": "tmax_3d",
+   "gain": 831.6956992149353
+  },
+  {
+   "feature": "nesterov",
+   "gain": 801.579416513443
+  },
+  {
+   "feature": "windmax_7d",
+   "gain": 758.7988209724426
+  },
+  {
+   "feature": "precip_7d",
+   "gain": 746.2562811374664
+  },
+  {
+   "feature": "precip_14d",
+   "gain": 737.7289588451385
+  }
+ ],
+ "v2_best_iter": 120,
+ "v3_val": {
+  "name": "v3_val",
+  "n": 4854,
+  "pos": 809,
+  "roc": 0.8231,
+  "pr": 0.6491,
+  "brier": 0.0921,
+  "base": 0.1667,
+  "pos_top10": 0.4586,
+  "area_top10": 0.4669,
+  "pos_top20": 0.6205,
+  "area_top20": 0.5085,
+  "pos_top30": 0.7021,
+  "area_top30": 0.5636,
+  "pos_top50": 0.8294,
+  "area_top50": 0.6655
+ },
+ "v3_test": {
+  "name": "v3_test",
+  "n": 3846,
+  "pos": 641,
+  "roc": 0.8572,
+  "pr": 0.6482,
+  "brier": 0.0924,
+  "base": 0.1667,
+  "pos_top10": 0.4337,
+  "area_top10": 0.4049,
+  "pos_top20": 0.6396,
+  "area_top20": 0.5239,
+  "pos_top30": 0.7551,
+  "area_top30": 0.5867,
+  "pos_top50": 0.8877,
+  "area_top50": 0.7672
+ },
+ "v3_importance": [
+  {
+   "feature": "isdm_prev_dist_km",
+   "gain": 4223.7194929122925
+  },
+  {
+   "feature": "isdm_dist_7d",
+   "gain": 4159.42870593071
+  },
+  {
+   "feature": "prev_fire_dist_km",
+   "gain": 3921.0050572156906
+  },
+  {
+   "feature": "dist_hist_fire_pre2021",
+   "gain": 3516.7795898914337
+  },
+  {
+   "feature": "aviation_zone_near",
+   "gain": 2574.659650325775
+  },
+  {
+   "feature": "lesnichestvo_near",
+   "gain": 2480.4939363002777
+  },
+  {
+   "feature": "settlement_distance_near",
+   "gain": 2023.3926128149033
+  },
+  {
+   "feature": "fire_prev_dist_3d",
+   "gain": 1917.1592299938202
+  },
+  {
+   "feature": "fire_prev_dist_14d",
+   "gain": 1538.5783393383026
+  },
+  {
+   "feature": "days_since_fire_10km",
+   "gain": 1362.6592192649841
+  },
+  {
+   "feature": "temperature_2m_mean",
+   "gain": 1034.929790019989
+  },
+  {
+   "feature": "weather_dist_km",
+   "gain": 951.1231973171234
+  },
+  {
+   "feature": "wind_ms",
+   "gain": 936.3208341598511
+  },
+  {
+   "feature": "year",
+   "gain": 856.53537940979
+  },
+  {
+   "feature": "t_anom_clim",
+   "gain": 805.5319414138794
+  },
+  {
+   "feature": "cell_lat",
+   "gain": 780.9820291996002
+  },
+  {
+   "feature": "region_fire_14d",
+   "gain": 749.1413600444794
+  },
+  {
+   "feature": "vpd_kpa",
+   "gain": 716.4477655887604
+  },
+  {
+   "feature": "isdm_5km_3d",
+   "gain": 714.4937572479248
+  },
+  {
+   "feature": "les_fire_count_prev",
+   "gain": 701.3545627593994
+  },
+  {
+   "feature": "region_fire_1d_ratio",
+   "gain": 679.2964890003204
+  },
+  {
+   "feature": "region_fire_7d_ratio",
+   "gain": 669.348780632019
+  },
+  {
+   "feature": "cell_lon",
+   "gain": 652.6436313390732
+  },
+  {
+   "feature": "soil_anom_7d",
+   "gain": 643.3574092388153
+  },
+  {
+   "feature": "vpd_anom_clim",
+   "gain": 617.1666584014893
+  },
+  {
+   "feature": "wind_dir_cos",
+   "gain": 601.4481608867645
+  },
+  {
+   "feature": "soil_moisture_0_to_7cm_mean",
+   "gain": 597.554829120636
+  },
+  {
+   "feature": "precip_3d",
+   "gain": 596.5863573551178
+  },
+  {
+   "feature": "rh_anom_clim",
+   "gain": 593.5101685523987
+  },
+  {
+   "feature": "les_large_rate_prev",
+   "gain": 568.5197594165802
+  }
+ ],
+ "v3_best_iter": 111
+}

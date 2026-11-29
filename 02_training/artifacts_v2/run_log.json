@@ -1,0 +1,23 @@
+{
+ "date": "2025-06-24",
+ "status": "ok",
+ "stages": {
+  "check_inputs": {
+   "files": 2
+  },
+  "load": {
+   "rows": 63
+  },
+  "decide": {
+   "alerts": 20,
+   "max_prob": 0.9610110942700615
+  },
+  "explain": {
+   "explained": 20
+  },
+  "publish": {
+   "path": "/Users/elvsevolod/Desktop/учеба/Учёба 4 курс/хакатон лесные пожары/ml_consult/starter/artifacts_v2/alerts_2025-06-24.csv"
+  }
+ },
+ "duration_sec": 0.05
+}
