@@ -14,11 +14,13 @@ from backend.app.routers.storage import save_user_file
 
 router = APIRouter(prefix="/forecast", tags=["forecast"])
 
+
 class RunIn(BaseModel):
     horizon: int = 24
     model: str = "gb"
     districts: list[int] = []
     res: float | None = None
+
 
 @router.post("/run")
 def run(body: RunIn, bg: BackgroundTasks, u=Depends(sec.current_user)):
@@ -37,10 +39,15 @@ def run(body: RunIn, bg: BackgroundTasks, u=Depends(sec.current_user)):
     missing = [d for d in ids if str(d) not in meta["districts"]]
     if missing:
         raise HTTPException(400, "Прогноз погоды не покрывает выбранные районы — загрузите его для этих районов")
-    res = body.res or (RES_RISK if len(ids) <= 3 else 0.0045)
+    res = body.res or RES_RISK
+    note = None
+    if len(ids) > 3 and res < 0.0027:
+        res = 0.0045
+        note = "Для >3 районов разрешение снижено до 500 м, чтобы расчёт был реальным по времени"
     jid = uuid.uuid4().hex[:12]
     bg.add_task(risk.run_risk, jid, body.horizon, body.model, ids, res)
-    return {"job": jid, "res": res, "districts": ids}
+    return {"job": jid, "res": res, "districts": ids, "note": note}
+
 
 @router.get("/jobs/{jid}")
 def job(jid: str, u=Depends(sec.current_user)):
@@ -48,6 +55,7 @@ def job(jid: str, u=Depends(sec.current_user)):
     if not p.exists():
         raise HTTPException(404, "Задание не найдено")
     return json.loads(p.read_text())
+
 
 @router.get("/jobs")
 def jobs(u=Depends(sec.current_user)):
@@ -57,12 +65,14 @@ def jobs(u=Depends(sec.current_user)):
         out.append({k: j.get(k) for k in ("id", "status", "horizon", "model", "created", "progress")})
     return out
 
+
 @router.get("/jobs/{jid}/png/{did}")
 def png(jid: str, did: int):
     p = RISK / "jobs" / jid / f"{did}.png"
     if not p.exists():
         raise HTTPException(404, "Карта риска не найдена")
     return FileResponse(p, media_type="image/png")
+
 
 @router.get("/jobs/{jid}/tif/{did}")
 def tif(jid: str, did: int, save: int = 0,

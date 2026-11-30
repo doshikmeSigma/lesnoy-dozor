@@ -14,6 +14,7 @@ from backend.app.models import File
 
 router = APIRouter(prefix="/storage", tags=["storage"])
 
+
 def save_user_file(db, user, data: bytes, name: str, kind: str):
     name = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in name)[:80]
     d = STORAGE / str(user.id)
@@ -25,22 +26,26 @@ def save_user_file(db, user, data: bytes, name: str, kind: str):
     db.add(rec); db.commit(); db.refresh(rec)
     return rec
 
+
 def _own(fid, user, db):
     rec = db.get(File, fid)
     if not rec or rec.user_id != user.id:
         raise HTTPException(404, "Файл не найден")
     return rec
 
+
 @router.get("/files")
 def files(user=Depends(sec.require_user), db: Session = Depends(get_db)):
     rows = db.query(File).filter(File.user_id == user.id).order_by(File.id.desc()).all()
-    return [{"id": r.id, "name": r.name, "kind": r.kind, "size": r.size,
+    return [{"id": r.id, "name": r.name, "kind": r.kind, "size": r.size, "path": r.path,
              "created": r.created_at.isoformat()} for r in rows]
+
 
 @router.get("/files/{fid}/download")
 def download(fid: int, user=Depends(sec.require_user), db: Session = Depends(get_db)):
     rec = _own(fid, user, db)
     return FileResponse(rec.path, filename=rec.name)
+
 
 @router.delete("/files/{fid}")
 def delete(fid: int, user=Depends(sec.require_user), db: Session = Depends(get_db)):
@@ -49,10 +54,12 @@ def delete(fid: int, user=Depends(sec.require_user), db: Session = Depends(get_d
     db.delete(rec); db.commit()
     return {"ok": True}
 
+
 class ReportIn(BaseModel):
     name: str = "map_report"
     format: str = "jpeg"
     data_url: str
+
 
 @router.post("/report")
 def report(body: ReportIn, user=Depends(sec.require_user), db: Session = Depends(get_db)):
@@ -68,4 +75,5 @@ def report(body: ReportIn, user=Depends(sec.require_user), db: Session = Depends
     else:
         buf = io.BytesIO(); img.save(buf, "JPEG", quality=90)
         rec = save_user_file(db, user, buf.getvalue(), body.name + ".jpg", "report")
-    return {"ok": True, "id": rec.id, "name": rec.name}
+    return {"ok": True, "id": rec.id, "name": rec.name, "path": rec.path,
+            "url": f"/api/storage/files/{rec.id}/download"}

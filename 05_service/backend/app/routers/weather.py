@@ -8,15 +8,20 @@ from backend.app.services import weather as wx
 
 router = APIRouter(prefix="/weather", tags=["weather"])
 
+
 class LoadIn(BaseModel):
     source: str = "open-meteo"
     districts: list[int] = []
 
+
 @router.get("/sources")
 def sources(u=Depends(sec.current_user)):
     return [{"id": "open-meteo", "name": "Open-Meteo (ICON/GFS), без ключа", "available": True},
+            {"id": "met-no", "name": "MET Norway, без ключа (резерв)", "available": True},
+            {"id": "auto", "name": "Авто: Open-Meteo → MET Norway", "available": True},
             {"id": "yandex", "name": "Яндекс Погода (API-ключ)", "available": bool(YANDEX_KEY)},
             {"id": "gismeteo", "name": "GIS Метео (API-ключ)", "available": bool(GISMETEO_KEY)}]
+
 
 @router.post("/load")
 def load(body: LoadIn, bg: BackgroundTasks, u=Depends(sec.current_user)):
@@ -24,12 +29,14 @@ def load(body: LoadIn, bg: BackgroundTasks, u=Depends(sec.current_user)):
     bg.add_task(wx.run_load, jid, body.source, body.districts)
     return {"job": jid}
 
+
 @router.get("/jobs/{jid}")
 def job(jid: str, u=Depends(sec.current_user)):
     p = WEATHER / "jobs" / f"{jid}.json"
     if not p.exists():
         raise HTTPException(404, "Задание не найдено")
     return json.loads(p.read_text())
+
 
 @router.get("/latest")
 def latest(u=Depends(sec.current_user)):

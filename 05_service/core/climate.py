@@ -272,11 +272,11 @@ def aggregates(cube, end_date, forecast=None, horizon_days=0, noise_rng=None):
     W = _window(cube, end_date, forecast)
     if noise_rng is not None and horizon_days > 0:
         h = horizon_days
-        W[-h:, :, 0] += noise_rng.normal(0, 0.8 + 0.5 * h, (h, W.shape[1]))
-        W[-h:, :, 1] += noise_rng.normal(0, 0.8 + 0.5 * h, (h, W.shape[1]))
-        W[-h:, :, 2] *= noise_rng.lognormal(0, 0.3 + 0.1 * h, (h, W.shape[1]))
-        W[-h:, :, 3] *= noise_rng.lognormal(0, 0.15 + 0.05 * h, (h, W.shape[1]))
-        W[-h:, :, 4] *= noise_rng.lognormal(0, 0.15 + 0.05 * h, (h, W.shape[1]))
+        W[-h:, :, 0] += noise_rng.normal(0, 1.0 + 0.6 * h, (h, W.shape[1]))
+        W[-h:, :, 1] += noise_rng.normal(0, 1.0 + 0.6 * h, (h, W.shape[1]))
+        W[-h:, :, 2] *= noise_rng.lognormal(0, 0.4 + 0.15 * h, (h, W.shape[1]))
+        W[-h:, :, 3] *= noise_rng.lognormal(0, 0.2 + 0.08 * h, (h, W.shape[1]))
+        W[-h:, :, 4] *= noise_rng.lognormal(0, 0.2 + 0.08 * h, (h, W.shape[1]))
     tmean, tmax, precip, wmax, wmean = (W[:, :, i] for i in range(5))
     dry = precip < 0.5
     streak = np.zeros(W.shape[1], np.float32)

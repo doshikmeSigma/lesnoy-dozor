@@ -1,20 +1,24 @@
 const $ = s => document.querySelector(s);
 const state = { districts: [], selected: new Set(), vector: {}, dgeom: {}, relief: [],
                 reliefVar: "", fires: null, burned: null, firesData: null, risk: [],
-                settings: null, reliefMeta: null };
-const PANE_Z = { relief: 340, risk: 350, forest: 405, settlements: 410, roads: 420,
+                settings: null, reliefMeta: null, isGuest: false,
+                weatherReady: false, weatherMeta: null, lastRiskJob: null };
+const PANE_Z = { relief: 340, risk: 330, forest: 405, settlements: 410, roads: 420,
                  water: 430, rail: 440, power: 450, airports: 460, burned: 465, fires: 470, boundary: 480 };
 const LAYER_RU = { settlements: "Населённые пункты", roads: "Дороги", water: "Гидрография",
                    airports: "Аэропорты", rail: "Ж/д", power: "ЛЭП", forest: "Лес",
                    fires: "Пожары", burned: "Выгорания", relief: "Рельеф" };
-let map, osm, sat, regionLayer, boundaryLayer;
+const RES_M = { "0.0009": "100", "0.0027": "300", "0.0045": "500", "0.009": "1000" };
+let map, osm, sat, regionLayer, boundaryLayer, firesTimer = null;
 
 async function init() {
   const me = await api("/api/auth/me");
   state.settings = me.settings;
+  state.isGuest = !!me.is_guest;
   $("#userName").textContent = me.full_name || me.login;
   $("#horizon").value = String(me.settings.horizon);
   map = L.map("map", { center: [57.5, 105], zoom: 5, zoomControl: false, preferCanvas: true });
+  map.attributionControl.setPrefix(false);
   osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     { maxZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap" }).addTo(map);
   sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -22,14 +26,32 @@ async function init() {
   for (const [name, z] of Object.entries(PANE_Z)) {
     map.createPane(name); map.getPane(name).style.zIndex = z;
   }
+  document.querySelectorAll(".mapctl,.legend,.drawer").forEach(el => {
+    L.DomEvent.disableClickPropagation(el);
+    L.DomEvent.disableScrollPropagation(el);
+  });
   try {
     state.districts = await api("/api/geo/districts");
   } catch (e) { toast(e.message, false); }
   renderDistricts();
   bindUI();
   loadSources();
+  await checkWeather();
   await showRegion();
   mountFooter();
+}
+
+async function checkWeather() {
+  try {
+    const m = await api("/api/weather/latest");
+    const ageH = (Date.now() - new Date(m.loaded_at).getTime()) / 36e5;
+    if (ageH < 12) {
+      state.weatherReady = true; state.weatherMeta = m;
+      $("#wxStatus").textContent = `Прогноз: ${m.dates.join(", ")} · ${m.source}`;
+    } else {
+      $("#wxStatus").textContent = "Прогноз погоды устарел — загрузите заново";
+    }
+  } catch (e) { $("#wxStatus").textContent = "Прогноз погоды не загружен"; }
 }
 
 async function showRegion() {
@@ -161,6 +183,10 @@ async function applyFires() {
   } catch (e) { toast(e.message, false); }
   fillPlaceAfter();
 }
+function scheduleFires() {
+  clearTimeout(firesTimer);
+  firesTimer = setTimeout(() => { if ($("#firesChk").checked) applyFires(); }, 700);
+}
 function showTable() {
   if (!state.firesData) { toast("Сначала примените запрос истории пожаров", false); return; }
   const cols = ["id", "date", "area_ha", "district_id", "dist_settl", "dist_road", "dist_water", "elev", "slope", "month"];
@@ -178,40 +204,79 @@ async function loadSources() {
       `<option value="${s.id}" ${s.available ? "" : "disabled"}>${s.name}${s.available ? "" : " — нет ключа"}</option>`).join("");
   } catch (e) {}
 }
-async function poll(url, ms = 2500) {
+async function poll(url, ms = 2500, onProgress = null, maxMin = 30) {
+  const t0 = Date.now();
   for (;;) {
     const j = await api(url);
+    if (onProgress) onProgress(j);
     if (j.status !== "running") return j;
+    if (Date.now() - t0 > maxMin * 60000) throw new Error("Превышено время ожидания задания");
     await new Promise(r => setTimeout(r, ms));
   }
 }
 async function loadWeather() {
+  const btn = $("#wxLoad"); btn.disabled = true;
+  $("#wxStatus").textContent = "Загрузка…";
   try {
-    toast("Загрузка прогноза погоды…");
     const { job } = await api("/api/weather/load", { method: "POST",
       body: JSON.stringify({ source: $("#wxSource").value, districts: ids() }) });
-    const st = await poll(`/api/weather/jobs/${job}`);
-    toast(st.status === "done" ? "Данные сформированы" : st.message, st.status === "done");
+    const st = await poll(`/api/weather/jobs/${job}`, 2000,
+      j => { $("#wxStatus").textContent = `Загрузка… ${j.progress ?? 0}%`; });
+    if (st.status === "done") {
+      state.weatherReady = true; state.weatherMeta = st.meta;
+      $("#wxStatus").textContent = `Данные сформированы: ${st.meta.dates.join(", ")} · ${st.meta.source}`;
+      toast("Данные сформированы");
+    } else {
+      state.weatherReady = false;
+      $("#wxStatus").textContent = "Ошибка загрузки";
+      toast(st.message + (st.detail ? " (" + st.detail + ")" : ""), false);
+    }
   } catch (e) { toast(e.message, false); }
+  btn.disabled = false;
 }
 async function runRisk() {
   $("#confirmModal").classList.add("hidden");
+  if (!state.weatherReady) { toast("Сначала загрузите прогноз погоды — кнопка «Загрузить данные»", false); return; }
+  const btn = $("#riskBtn"); btn.disabled = true;
   try {
-    const { job } = await api("/api/forecast/run", { method: "POST", body: JSON.stringify({
+    const r = await api("/api/forecast/run", { method: "POST", body: JSON.stringify({
       horizon: +$("#horizon").value, model: state.settings.model,
       districts: ids(), res: state.settings.risk_res }) });
+    if (r.note) toast(r.note);
     toast("Расчёт рисков запущен, ожидайте…");
-    const j = await poll(`/api/forecast/jobs/${job}`, 3000);
+    const j = await poll(`/api/forecast/jobs/${r.job}`, 3000,
+      jj => { $("#wxStatus").textContent = `Расчёт рисков… ${jj.progress ?? 0}%`; });
     if (j.status !== "done") { toast(j.error || "Ошибка расчёта", false); return; }
     state.risk.forEach(o => map.removeLayer(o)); state.risk = [];
     for (const d of j.result.districts) {
       const b = d.bounds;
-      state.risk.push(L.imageOverlay(`/api/forecast/jobs/${job}/png/${d.id}`,
+      state.risk.push(L.imageOverlay(`/api/forecast/jobs/${r.job}/png/${d.id}`,
         [[b[1], b[0]], [b[3], b[2]]], { pane: "risk", opacity: .8 }).addTo(map));
     }
     legend(j.result.legend);
+    state.lastRiskJob = { job: r.job, districts: j.result.districts };
+    $("#riskTifBtn").classList.remove("hidden");
+    fillPlaceAfter();
     toast(`Карта рисков готова (${j.horizon} ч, ${j.model === "gb" ? "бустинг" : "лог. регрессия"})`);
   } catch (e) { toast(e.message, false); }
+  btn.disabled = false;
+}
+async function downloadRisk() {
+  if (!state.lastRiskJob) return;
+  const { job, districts } = state.lastRiskJob;
+  const many = districts.length > 3;
+  toast(many ? "Растры сохраняются в хранилище…" : "Скачивание GeoTIFF…");
+  for (const d of districts) {
+    const r = await fetch(`/api/forecast/jobs/${job}/tif/${d.id}?save=1`, { credentials: "same-origin" });
+    if (!r.ok) continue;
+    if (!many) {
+      const blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `risk_${job}_${d.id}.tif`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    }
+  }
+  toast(many ? "Растры сохранены в хранилище" : "GeoTIFF скачаны и сохранены в хранилище");
 }
 function fillPlaceAfter() {
   const active = [...Object.keys(state.vector),
@@ -220,12 +285,16 @@ function fillPlaceAfter() {
     active.map(n => `<option value="${n}">${LAYER_RU[n] || n}</option>`).join("");
 }
 async function makeReport() {
+  if (state.isGuest) { toast("Сохранение отчётов доступно после регистрации", false); return; }
   try {
     const canvas = await html2canvas($("#map"), { useCORS: true, logging: false });
     const r = await api("/api/storage/report", { method: "POST", body: JSON.stringify({
       name: "map_" + new Date().toISOString().slice(0, 10),
       format: state.settings.export_format, data_url: canvas.toDataURL("image/jpeg", 0.9) }) });
-    toast("Отчёт сохранён в хранилище: " + r.name);
+    $("#reportName").textContent = r.name;
+    $("#reportPath").textContent = r.path || "";
+    $("#reportDownload").href = r.url;
+    $("#reportModal").classList.remove("hidden");
   } catch (e) { toast(e.message, false); }
 }
 
@@ -248,18 +317,26 @@ function bindUI() {
   $("#regionChk").onchange = showRegion;
   $("#firesApply").onclick = applyFires;
   $("#firesChk").onchange = applyFires;
+  $("#fireStart").onchange = scheduleFires;
+  $("#fireEnd").onchange = scheduleFires;
+  $("#exMonths").onchange = scheduleFires;
   $("#tableBtn").onclick = showTable;
   $("#drawerClose").onclick = () => $("#drawer").classList.add("hidden");
   $("#csvBtn").onclick = () => { window.open(`/api/fires/points?${firesQuery()}&format=csv&save=1`); };
   $("#wxLoad").onclick = loadWeather;
-  $("#riskBtn").onclick = () => $("#confirmModal").classList.remove("hidden");
+  $("#riskBtn").onclick = () => {
+    $("#confirmRes").textContent = RES_M[String(state.settings.risk_res)] || "100";
+    $("#confirmModal").classList.remove("hidden");
+  };
   $("#confirmYes").onclick = runRisk;
   $("#confirmNo").onclick = () => $("#confirmModal").classList.add("hidden");
+  $("#riskTifBtn").onclick = downloadRisk;
   $("#placeAfter").onchange = () => {
     const v = $("#placeAfter").value;
     map.getPane("risk").style.zIndex = v ? PANE_Z[v] - 1 : PANE_Z.risk;
   };
   $("#reportBtn").onclick = makeReport;
+  $("#reportClose").onclick = () => $("#reportModal").classList.add("hidden");
   $("#settingsBtn").onclick = () => {
     $("#setModel").value = state.settings.model;
     $("#setHorizon").value = String(state.settings.horizon);

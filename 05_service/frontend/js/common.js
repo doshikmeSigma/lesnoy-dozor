@@ -11,7 +11,7 @@ function toast(msg, ok = true) {
   const t = document.createElement("div");
   t.className = "toast" + (ok ? "" : " err"); t.textContent = msg;
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 5000);
+  setTimeout(() => t.remove(), 6000);
 }
 async function logout() {
   await api("/api/auth/logout", { method: "POST" });
@@ -20,7 +20,7 @@ async function logout() {
 const FOOTER = `<footer class="bottom">
   <span>© Алтайский государственный университет</span>
   <a href="https://asu.ru" target="_blank">АлтГУ</a>
-  <a href="https://asu.ru/university/structure/institutes/imt/" target="_blank">ИМИТ АлтГУ</a>
-  <span class="muted">Лесной дозор — прототип веб-сервиса оценки и прогноза пожароопасности</span>
+  <a href="https://www.math.asu.ru/" target="_blank">ИМИТ АлтГУ</a>
+  <span class="muted">Лесной дозор — веб-сервис оценки и прогноза пожароопасности</span>
 </footer>`;
 function mountFooter() { document.body.insertAdjacentHTML("beforeend", FOOTER); }
