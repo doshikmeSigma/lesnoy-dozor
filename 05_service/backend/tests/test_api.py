@@ -8,6 +8,7 @@ from pathlib import Path
 TMP = Path(tempfile.mkdtemp())
 os.environ["LD_DATA_DIR"] = str(TMP / "data")
 os.environ["LD_STORAGE_DIR"] = str(TMP / "storage")
+os.environ["LD_ARTIFACTS_DIR"] = str(TMP / "artifacts")
 
 from core.config import GEO, LAYERS, FIRES, ARTIFACTS, ensure_dirs
 from core import geo

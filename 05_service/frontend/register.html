@@ -1,5 +1,14 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8">
-<title>Регистрация — Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Регистрация — Лесной дозор</title><link rel="stylesheet" href="/css/style.css">
+<style>
+body{display:flex;flex-direction:column;min-height:100vh}
+.site-footer{margin-top:auto;padding:20px 16px 24px;text-align:center;color:#5b6b5e;font-size:13px;border-top:1px solid #d7ddd4;background:rgba(255,255,255,.6)}
+.site-footer a{color:#1b5e20;text-decoration:none;font-weight:600}
+.site-footer a:hover{text-decoration:underline}
+.site-footer .sub{margin-top:4px;font-size:12px;color:#7a8a7d}
+.auth-toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:9999;background:#b71c1c;color:#fff;padding:12px 20px;border-radius:10px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:90vw;text-align:center}
+</style></head>
 <body>
 <div class="card">
   <h2>Регистрация пользователя</h2>
@@ -14,19 +23,28 @@
     <label>Регион</label><select id="region"><option>Иркутская область</option></select>
     <label>Район / город</label><input id="city" placeholder="например, Иркутск">
     <label>Организация</label><input id="organization">
-    <label>Логин</label><input id="login">
-    <label>Пароль (от 6 символов)</label><input id="password" type="password">
+    <label>Логин</label><input id="login" autocomplete="username">
+    <label>Пароль (от 6 символов)</label><input id="password" type="password" autocomplete="new-password">
     <label>Подтверждение каптчи</label>
     <div class="row"><img id="capImg" alt="каптча" style="height:60px">
       <button class="btn sec" id="capRefresh" type="button">↻</button></div>
     <input id="captcha_text" placeholder="символы с картинки">
-    <div class="row"><button class="btn" id="regBtn">Зарегистрироваться</button>
+    <div class="row"><button class="btn" id="regBtn" type="button">Зарегистрироваться</button>
       <a href="/index.html">Назад</a></div>
   </div>
 </div>
-<script src="/js/common.js"></script>
+<footer class="site-footer">
+  <div>© Алтайский государственный университет · <a href="https://asu.ru" target="_blank" rel="noopener">АлтГУ</a> · <a href="https://imit.asu.ru" target="_blank" rel="noopener">ИМИТ АлтГУ</a></div>
+  <div class="sub">Лесной дозор — веб-сервис оценки и прогноза пожароопасности</div>
+</footer>
 <script>
-mountFooter();
+function authToast(msg){
+  document.querySelectorAll(".auth-toast").forEach(t => t.remove());
+  const t = document.createElement("div");
+  t.className = "auth-toast"; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
 let capId = null;
 async function loadCaptcha() {
   const r = await fetch("/api/auth/captcha"); const c = await r.json();
@@ -37,13 +55,14 @@ loadCaptcha();
 document.getElementById("regBtn").onclick = async () => {
   const v = id => document.getElementById(id).value;
   try {
-    await api("/api/auth/register", { method: "POST", body: JSON.stringify({
-      full_name: v("full_name"), email: v("email"), purpose: v("purpose"),
-      country: v("country"), region: v("region"), city: v("city"),
-      organization: v("organization"), login: v("login"), password: v("password"),
-      captcha_id: capId, captcha_text: v("captcha_text") }) });
+    const r = await fetch("/api/auth/register", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({full_name: v("full_name"), email: v("email"), purpose: v("purpose"),
+        country: v("country"), region: v("region"), city: v("city"), organization: v("organization"),
+        login: v("login"), password: v("password"), captcha_id: capId, captcha_text: v("captcha_text")})});
+    let j = null; try { j = await r.json(); } catch(e) {}
+    if (!r.ok) throw new Error((j && (j.detail || j.message)) || ("Ошибка " + r.status));
     location.href = "/app.html";
-  } catch (e) { toast(e.message, false); loadCaptcha(); }
+  } catch (e) { authToast(e.message); loadCaptcha(); }
 };
 </script>
 </body></html>

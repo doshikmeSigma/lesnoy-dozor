@@ -3,7 +3,7 @@ import json
 import numpy as np
 import requests
 from shapely.geometry import shape, Point
-from core.config import (RISK, WEATHER, ARTIFACTS, FORECAST_URLS, FEATURES, AGG_KEYS, RASTERS)
+from core.config import RISK, WEATHER, ARTIFACTS, FORECAST_URLS, FEATURES, AGG_KEYS, RASTERS
 from core import geo, grid, climate
 
 _LOCAL = {}
@@ -26,15 +26,18 @@ def predict(horizon, kind, X):
             _LOCAL[key] = joblib.load(ARTIFACTS / f"model_{horizon}_{kind}.joblib")
         return _LOCAL[key].predict_proba(X)[:, 1].astype(np.float32)
 
-def build_static(f, tr, shape_hw, res):
+def build_static(f, tr, shape_hw, res, tick=None):
     did = f["properties"]["id"]
     cache = RISK / "static" / f"{did}_{res}.npz"
     if cache.exists():
         with np.load(cache) as z:
             return {k: z[k] for k in z.files}
+    def step(label, frac):
+        if tick: tick(label, frac)
     g = shape(f["geometry"])
     h, w = shape_hw
     out = {}
+    step("населённые пункты", 0.02)
     sf = geo.load_layer("settlements", [did])["features"] or geo.load_layer("settlements")["features"]
     pts = [Point(*ft["geometry"]["coordinates"]) for ft in sf if ft["geometry"]["type"] == "Point"]
     pops = [ft["properties"].get("population", 100) for ft in sf if ft["geometry"]["type"] == "Point"]
@@ -44,31 +47,41 @@ def build_static(f, tr, shape_hw, res):
     rad_grid = grid.rasterize_geoms(pts, tr, shape_hw, values=radii)
     out["dist_settl"] = np.clip(grid.edt_meters(smask, tr) - grid.nearest_values(smask, rad_grid), 0, None) / 1000
     out["pop_near"] = grid.nearest_values(smask, pop_grid)
-    for key, name in [("dist_road", "roads"), ("dist_water", "water"), ("dist_power", "power"),
-                      ("dist_rail", "rail"), ("dist_forest", "forest")]:
+    step("расстояния до НП", 0.12)
+    names_ru = {"roads": "дороги", "water": "гидрография", "power": "ЛЭП", "rail": "ж/д", "forest": "лес"}
+    loop = [("dist_road", "roads"), ("dist_water", "water"), ("dist_power", "power"),
+            ("dist_rail", "rail"), ("dist_forest", "forest")]
+    for i, (key, name) in enumerate(loop):
+        step(names_ru[name], 0.15 + 0.55 * i / len(loop))
         feats = geo.load_layer(name, [did])["features"]
         if not feats:
             out[key] = np.full(shape_hw, np.nan, np.float32)
             continue
         geoms = [shape(ft["geometry"]) for ft in feats if ft.get("geometry")]
         out[key] = grid.edt_meters(grid.rasterize_geoms(geoms, tr, shape_hw), tr)
+    step("рельеф", 0.72)
     for key, var in [("elev", "elev"), ("slope", "slope"), ("aspect", "aspect")]:
         src, str_ = grid.read_tif(RASTERS / "relief" / var / "region.tif")
         out[key] = grid.resample(src, str_, tr, shape_hw)
+    step("природная зона", 0.82)
     lat = tr.f + (np.arange(h) + 0.5) * tr.e
     latg = np.repeat(lat[:, None], w, axis=1)
     out["zone"] = np.where(latg > 60, 3, np.where(out["elev"] > 1200, 4,
                            np.where(latg < 54.5, 1, 2))).astype(np.float32)
+    step("маска района", 0.86)
     for k in out:
         out[k] = grid.mask_by_geom(out[k], tr, g)
         out[k][out[k] == grid.NODATA] = np.nan
+    step("сохранение кэша", 0.94)
     cache.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(cache, **out)
+    np.savez(cache, **out)
+    step("готово", 1.0)
     return out
 
 def run_risk(jid, horizon, kind, district_ids, res):
-    job = {"id": jid, "status": "running", "progress": 0, "horizon": horizon, "model": kind,
-           "res": res, "districts": district_ids, "created": dt.datetime.now().isoformat()}
+    job = {"id": jid, "status": "running", "progress": 0, "stage": "Запуск", "horizon": horizon,
+           "model": kind, "res": res, "districts": district_ids,
+           "created": dt.datetime.now().isoformat()}
     write_job(jid, job)
     try:
         if not (ARTIFACTS / f"model_{horizon}_{kind}.joblib").exists():
@@ -84,12 +97,22 @@ def run_risk(jid, horizon, kind, district_ids, res):
         result, legend = [], None
         for n, did in enumerate(district_ids):
             f = districts[did]
+            name = f["properties"].get("name", str(did))
             tr, w, h, b = grid.grid_for(shape(f["geometry"]).bounds, res)
-            static = build_static(f, tr, (h, w), res)
+            job["stage"] = f"Подготовка статики: {name}"
+            job["progress"] = int(50 * n / len(district_ids))
+            write_job(jid, job)
+            def tick(label, frac, n=n, name=name):
+                job["stage"] = f"Статика: {name} · {label}"
+                job["progress"] = int(50 * (n + frac) / len(district_ids))
+                write_job(jid, job)
+            static = build_static(f, tr, (h, w), res, tick)
             agg = {k: grid.idw(xy, agg_pts[k], tr, (h, w)) for k in AGG_KEYS}
             valid = np.isfinite(static["elev"])
             rows = np.argwhere(valid)
             prob = np.full((h, w), np.nan, np.float32)
+            job["stage"] = f"Прогноз: {name}"
+            write_job(jid, job)
             for s in range(0, len(rows), 50_000):
                 rc = rows[s:s + 50_000]
                 r, c = rc[:, 0], rc[:, 1]
@@ -98,12 +121,13 @@ def run_risk(jid, horizon, kind, district_ids, res):
                     [static[k][r, c] for k in FEATURES[1:12]] +
                     [agg[k][r, c] for k in AGG_KEYS])
                 prob[r, c] = predict(horizon, kind, X)
-                job["progress"] = int(100 * (n + (s + len(rc)) / max(1, len(rows))) / len(district_ids))
+                job["progress"] = int(50 + 50 * (n + (s + len(rc)) / max(1, len(rows))) / len(district_ids))
                 write_job(jid, job)
             grid.write_tif(outdir / f"{did}.tif", np.nan_to_num(prob, nan=grid.NODATA), tr)
             legend = grid.save_png(prob, "risk", outdir / f"{did}.png")
             result.append({"id": did, "bounds": list(b), "png": f"{did}.png", "tif": f"{did}.tif"})
-        job.update(status="done", progress=100, finished=dt.datetime.now().isoformat(),
+        job.update(status="done", progress=100, stage="Готово",
+                   finished=dt.datetime.now().isoformat(),
                    result={"districts": result, "legend": legend,
                            "target_date": str(end_date), "horizon": horizon, "model": kind})
     except Exception as e:

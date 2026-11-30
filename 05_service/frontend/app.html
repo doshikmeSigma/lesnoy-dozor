@@ -2,7 +2,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Лесной дозор — главное окно</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/css/style.css"></head>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.jobstatus{position:absolute;left:12px;bottom:12px;z-index:1200;background:rgba(27,94,32,.92);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:70%}
+.leaflet-popup-content table{border-collapse:collapse;font-size:12px}
+.leaflet-popup-content td{border-bottom:1px solid #e0e6dd;padding:2px 8px 2px 0;vertical-align:top}
+.leaflet-popup-content{max-height:260px;overflow:auto}
+</style></head>
 <body>
 <header class="top">
   <a class="brand" href="/app.html"><img src="/img/logo.svg" alt="">Лесной дозор</a>
@@ -35,8 +41,7 @@
         <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
         <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
       </select>
-      <div class="muted">Период и месяцы применяются автоматически; кнопка — принудительное обновление.</div>
-      <div class="row"><button class="btn" id="firesApply">Обновить сейчас</button>
+      <div class="row"><button class="btn" id="firesApply">Применить запрос</button>
         <button class="btn sec" id="tableBtn">Таблица</button></div>
     </div>
     <div class="block"><h3>Прогноз</h3>
@@ -46,9 +51,7 @@
       <label class="muted">Прогноз погоды — источник</label>
       <select id="wxSource" style="width:100%"></select>
       <div class="row"><button class="btn" id="wxLoad">Загрузить данные</button></div>
-      <div class="muted" id="wxStatus">Прогноз погоды не загружен</div>
       <div class="row"><button class="btn" id="riskBtn">Прогнозная карта пожароопасности</button></div>
-      <div class="row"><button class="btn sec hidden" id="riskTifBtn">Скачать GeoTIFF / в хранилище</button></div>
       <label class="muted">Поместить карту после слоя</label>
       <select id="placeAfter" style="width:100%"><option value="">(под всеми слоями)</option></select>
       <div class="row"><button class="btn sec" id="reportBtn">Отчёт (PDF/JPEG) в хранилище</button></div>
@@ -78,6 +81,7 @@
       </div>
     </div>
     <div class="legend hidden" id="legend"></div>
+    <div class="jobstatus hidden" id="jobStatus"></div>
     <div class="drawer hidden" id="drawer">
       <div class="row"><b>Атрибуты пожаров</b>
         <button class="btn sec" id="csvBtn">Экспорт CSV в хранилище</button>
@@ -88,26 +92,16 @@
 </div>
 <div class="modal hidden" id="confirmModal"><div class="box">
   <h3>Рассчитать риски возникновения пожаров?</h3>
-  <p>Карта <span id="confirmRes">100</span> метров/пиксель. Расчёт может потребовать времени.</p>
+  <p id="confirmText">Карта 100 метров/пиксель. Расчёт может потребовать времени.</p>
+  <p id="confirmHint" style="color:#b71c1c;font-size:13px;margin:6px 0"></p>
   <div class="row"><button class="btn" id="confirmYes">ДА</button>
     <button class="btn warn" id="confirmNo">НЕТ</button></div>
-</div></div>
-<div class="modal hidden" id="reportModal"><div class="box">
-  <h3>Отчёт сохранён в хранилище</h3>
-  <p><b id="reportName"></b></p>
-  <p class="muted" style="word-break:break-all" id="reportPath"></p>
-  <div class="row">
-    <a class="btn" id="reportDownload" href="#">Скачать</a>
-    <a class="btn sec" href="/storage.html">Открыть хранилище</a>
-    <button class="btn warn" id="reportClose">Закрыть</button>
-  </div>
 </div></div>
 <div class="modal hidden" id="settingsModal"><div class="box">
   <h3>Настройки</h3>
   <div class="form">
     <label>Модель прогноза</label>
-    <select id="setModel"><option value="gb">Градиентный бустинг</option>
-      <option value="lr">Логистическая регрессия</option></select>
+    <select id="setModel"><option value="gb">Градиентный бустинг</option><option value="lr">Логистическая регрессия</option></select>
     <label>Период прогноза по умолчанию</label>
     <select id="setHorizon"><option value="24">24 ч</option><option value="48">48 ч</option><option value="72">72 ч</option></select>
     <label>Формат отчёта</label>

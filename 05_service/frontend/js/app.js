@@ -1,24 +1,37 @@
 const $ = s => document.querySelector(s);
 const state = { districts: [], selected: new Set(), vector: {}, dgeom: {}, relief: [],
                 reliefVar: "", fires: null, burned: null, firesData: null, risk: [],
-                settings: null, reliefMeta: null, isGuest: false,
-                weatherReady: false, weatherMeta: null, lastRiskJob: null };
-const PANE_Z = { relief: 340, risk: 330, forest: 405, settlements: 410, roads: 420,
+                settings: null, reliefMeta: null };
+const PANE_Z = { relief: 340, risk: 350, forest: 405, settlements: 410, roads: 420,
                  water: 430, rail: 440, power: 450, airports: 460, burned: 465, fires: 470, boundary: 480 };
 const LAYER_RU = { settlements: "Населённые пункты", roads: "Дороги", water: "Гидрография",
                    airports: "Аэропорты", rail: "Ж/д", power: "ЛЭП", forest: "Лес",
                    fires: "Пожары", burned: "Выгорания", relief: "Рельеф" };
-const RES_M = { "0.0009": "100", "0.0027": "300", "0.0045": "500", "0.009": "1000" };
-let map, osm, sat, regionLayer, boundaryLayer, firesTimer = null;
+const RES_LABELS = [[0.0009, "100 м"], [0.0027, "300 м"], [0.0045, "500 м"], [0.009, "1 км"]];
+let map, osm, sat, regionLayer, boundaryLayer;
+
+function resLabel(r) {
+  let best = RES_LABELS[0];
+  for (const c of RES_LABELS) if (Math.abs(c[0] - r) < Math.abs(best[0] - r)) best = c;
+  return best[1];
+}
+function fmtElapsed(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function jobStatus(text) {
+  const el = $("#jobStatus");
+  if (!text) { el.classList.add("hidden"); el.textContent = ""; return; }
+  el.textContent = text; el.classList.remove("hidden");
+}
 
 async function init() {
   const me = await api("/api/auth/me");
   state.settings = me.settings;
-  state.isGuest = !!me.is_guest;
   $("#userName").textContent = me.full_name || me.login;
   $("#horizon").value = String(me.settings.horizon);
-  map = L.map("map", { center: [57.5, 105], zoom: 5, zoomControl: false, preferCanvas: true });
-  map.attributionControl.setPrefix(false);
+  map = L.map("map", { center: [57.5, 105], zoom: 5, zoomControl: false });
+  map.attributionControl.setPrefix("");
   osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     { maxZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap" }).addTo(map);
   sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -26,32 +39,14 @@ async function init() {
   for (const [name, z] of Object.entries(PANE_Z)) {
     map.createPane(name); map.getPane(name).style.zIndex = z;
   }
-  document.querySelectorAll(".mapctl,.legend,.drawer").forEach(el => {
-    L.DomEvent.disableClickPropagation(el);
-    L.DomEvent.disableScrollPropagation(el);
-  });
   try {
     state.districts = await api("/api/geo/districts");
   } catch (e) { toast(e.message, false); }
   renderDistricts();
   bindUI();
   loadSources();
-  await checkWeather();
   await showRegion();
   mountFooter();
-}
-
-async function checkWeather() {
-  try {
-    const m = await api("/api/weather/latest");
-    const ageH = (Date.now() - new Date(m.loaded_at).getTime()) / 36e5;
-    if (ageH < 12) {
-      state.weatherReady = true; state.weatherMeta = m;
-      $("#wxStatus").textContent = `Прогноз: ${m.dates.join(", ")} · ${m.source}`;
-    } else {
-      $("#wxStatus").textContent = "Прогноз погоды устарел — загрузите заново";
-    }
-  } catch (e) { $("#wxStatus").textContent = "Прогноз погоды не загружен"; }
 }
 
 async function showRegion() {
@@ -59,7 +54,7 @@ async function showRegion() {
   if (!$("#regionChk").checked) return;
   try {
     const gj = await api("/api/geo/region");
-    regionLayer = L.geoJSON(gj, { style: { color: "#1b5e20", weight: 2.5, fill: false }, pane: "boundary" }).addTo(map);
+    regionLayer = L.geoJSON(gj, { style: { color: "#1b5e20", weight: 2.5, fill: false, interactive: false }, pane: "boundary" }).addTo(map);
     map.fitBounds(regionLayer.getBounds());
   } catch (e) { toast(e.message, false); }
 }
@@ -85,7 +80,7 @@ async function updateSelection() {
       feats.push(state.dgeom[id]);
     }
     boundaryLayer = L.geoJSON({ type: "FeatureCollection", features: feats },
-      { style: { color: "#ef6c00", weight: 2, fill: false }, pane: "boundary" }).addTo(map);
+      { style: { color: "#ef6c00", weight: 2, fill: false, interactive: false }, pane: "boundary" }).addTo(map);
     map.fitBounds(boundaryLayer.getBounds());
   }
   for (const name of Object.keys(state.vector)) await reloadVector(name);
@@ -125,7 +120,7 @@ async function reloadVector(name) {
           color: name === "airports" ? "#0d47a1" : "#333",
           fillColor: name === "airports" ? "#fff" : "#ffd54f", fillOpacity: .9, weight: 1 });
       },
-      onEachFeature: (f, l) => l.bindPopup(popupHtml(f.properties))
+      onEachFeature: (f, l) => l.bindPopup(popupHtml(f.properties), { maxWidth: 340 })
     }).addTo(map);
   } catch (e) { toast(e.message, false); chk.checked = false; }
   fillPlaceAfter();
@@ -143,7 +138,7 @@ async function showRelief(v) {
       if (!info) continue;
       const b = info.bounds;
       const ov = L.imageOverlay(`/api/rasters/relief/${v}/${k}.png`,
-        [[b[1], b[0]], [b[3], b[2]]], { pane: "relief", opacity: .75 }).addTo(map);
+        [[b[1], b[0]], [b[3], b[2]]], { pane: "relief", opacity: .75, interactive: false }).addTo(map);
       state.relief.push(ov);
     }
     legend(state.reliefMeta.legends[v]);
@@ -174,18 +169,14 @@ async function applyFires() {
     state.firesData = pts.features;
     state.burned = L.geoJSON(brn, { pane: "burned",
       style: { color: "#bf360c", weight: 1, fillColor: "#ff8a65", fillOpacity: .4 },
-      onEachFeature: (f, l) => l.bindPopup(popupHtml(f.properties)) }).addTo(map);
+      onEachFeature: (f, l) => l.bindPopup(popupHtml(f.properties), { maxWidth: 340 }) }).addTo(map);
     state.fires = L.geoJSON(pts, { pane: "fires",
       pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 4, pane: "fires",
         color: "#b71c1c", fillColor: "#ff5252", fillOpacity: .9, weight: 1 }),
-      onEachFeature: (f, l) => l.bindPopup(popupHtml(f.properties)) }).addTo(map);
+      onEachFeature: (f, l) => l.bindPopup(popupHtml(f.properties), { maxWidth: 340 }) }).addTo(map);
     toast(`Пожаров по запросу: ${pts.features.length}`);
   } catch (e) { toast(e.message, false); }
   fillPlaceAfter();
-}
-function scheduleFires() {
-  clearTimeout(firesTimer);
-  firesTimer = setTimeout(() => { if ($("#firesChk").checked) applyFires(); }, 700);
 }
 function showTable() {
   if (!state.firesData) { toast("Сначала примените запрос истории пожаров", false); return; }
@@ -204,79 +195,49 @@ async function loadSources() {
       `<option value="${s.id}" ${s.available ? "" : "disabled"}>${s.name}${s.available ? "" : " — нет ключа"}</option>`).join("");
   } catch (e) {}
 }
-async function poll(url, ms = 2500, onProgress = null, maxMin = 30) {
-  const t0 = Date.now();
+async function poll(url, ms, onTick) {
   for (;;) {
     const j = await api(url);
-    if (onProgress) onProgress(j);
+    if (onTick) onTick(j);
     if (j.status !== "running") return j;
-    if (Date.now() - t0 > maxMin * 60000) throw new Error("Превышено время ожидания задания");
     await new Promise(r => setTimeout(r, ms));
   }
 }
 async function loadWeather() {
-  const btn = $("#wxLoad"); btn.disabled = true;
-  $("#wxStatus").textContent = "Загрузка…";
   try {
+    const t0 = Date.now();
+    jobStatus("Загрузка прогноза погоды…");
     const { job } = await api("/api/weather/load", { method: "POST",
       body: JSON.stringify({ source: $("#wxSource").value, districts: ids() }) });
     const st = await poll(`/api/weather/jobs/${job}`, 2000,
-      j => { $("#wxStatus").textContent = `Загрузка… ${j.progress ?? 0}%`; });
-    if (st.status === "done") {
-      state.weatherReady = true; state.weatherMeta = st.meta;
-      $("#wxStatus").textContent = `Данные сформированы: ${st.meta.dates.join(", ")} · ${st.meta.source}`;
-      toast("Данные сформированы");
-    } else {
-      state.weatherReady = false;
-      $("#wxStatus").textContent = "Ошибка загрузки";
-      toast(st.message + (st.detail ? " (" + st.detail + ")" : ""), false);
-    }
-  } catch (e) { toast(e.message, false); }
-  btn.disabled = false;
+      j => jobStatus(`Загрузка прогноза погоды… ${j.progress || 0}% · ${fmtElapsed(Date.now() - t0)}`));
+    jobStatus("");
+    toast(st.status === "done" ? "Данные сформированы" : st.message, st.status === "done");
+  } catch (e) { jobStatus(""); toast(e.message, false); }
 }
 async function runRisk() {
   $("#confirmModal").classList.add("hidden");
-  if (!state.weatherReady) { toast("Сначала загрузите прогноз погоды — кнопка «Загрузить данные»", false); return; }
-  const btn = $("#riskBtn"); btn.disabled = true;
   try {
-    const r = await api("/api/forecast/run", { method: "POST", body: JSON.stringify({
+    const t0 = Date.now();
+    const { job } = await api("/api/forecast/run", { method: "POST", body: JSON.stringify({
       horizon: +$("#horizon").value, model: state.settings.model,
       districts: ids(), res: state.settings.risk_res }) });
-    if (r.note) toast(r.note);
-    toast("Расчёт рисков запущен, ожидайте…");
-    const j = await poll(`/api/forecast/jobs/${r.job}`, 3000,
-      jj => { $("#wxStatus").textContent = `Расчёт рисков… ${jj.progress ?? 0}%`; });
+    jobStatus("Расчёт рисков… 0%");
+    const j = await poll(`/api/forecast/jobs/${job}`, 2000,
+      x => jobStatus(`Расчёт рисков… ${x.progress || 0}%${x.stage ? " · " + x.stage : ""} · ${fmtElapsed(Date.now() - t0)}`));
+    jobStatus("");
     if (j.status !== "done") { toast(j.error || "Ошибка расчёта", false); return; }
     state.risk.forEach(o => map.removeLayer(o)); state.risk = [];
+    map.getPane("risk").style.zIndex = PANE_Z.risk;
+    $("#placeAfter").value = "";
     for (const d of j.result.districts) {
       const b = d.bounds;
-      state.risk.push(L.imageOverlay(`/api/forecast/jobs/${r.job}/png/${d.id}`,
-        [[b[1], b[0]], [b[3], b[2]]], { pane: "risk", opacity: .8 }).addTo(map));
+      state.risk.push(L.imageOverlay(`/api/forecast/jobs/${job}/png/${d.id}`,
+        [[b[1], b[0]], [b[3], b[2]]], { pane: "risk", opacity: .8, interactive: false }).addTo(map));
     }
     legend(j.result.legend);
-    state.lastRiskJob = { job: r.job, districts: j.result.districts };
-    $("#riskTifBtn").classList.remove("hidden");
-    fillPlaceAfter();
     toast(`Карта рисков готова (${j.horizon} ч, ${j.model === "gb" ? "бустинг" : "лог. регрессия"})`);
-  } catch (e) { toast(e.message, false); }
-  btn.disabled = false;
-}
-async function downloadRisk() {
-  if (!state.lastRiskJob) return;
-  const { job, districts } = state.lastRiskJob;
-  const many = districts.length > 3;
-  toast(many ? "Растры сохраняются в хранилище…" : "Скачивание GeoTIFF…");
-  for (const d of districts) {
-    const r = await fetch(`/api/forecast/jobs/${job}/tif/${d.id}?save=1`, { credentials: "same-origin" });
-    if (!r.ok) continue;
-    if (!many) {
-      const blob = await r.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = `risk_${job}_${d.id}.tif`;
-      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
-    }
-  }
-  toast(many ? "Растры сохранены в хранилище" : "GeoTIFF скачаны и сохранены в хранилище");
+  } catch (e) { jobStatus(""); toast(e.message, false); }
 }
 function fillPlaceAfter() {
   const active = [...Object.keys(state.vector),
@@ -285,16 +246,12 @@ function fillPlaceAfter() {
     active.map(n => `<option value="${n}">${LAYER_RU[n] || n}</option>`).join("");
 }
 async function makeReport() {
-  if (state.isGuest) { toast("Сохранение отчётов доступно после регистрации", false); return; }
   try {
     const canvas = await html2canvas($("#map"), { useCORS: true, logging: false });
     const r = await api("/api/storage/report", { method: "POST", body: JSON.stringify({
       name: "map_" + new Date().toISOString().slice(0, 10),
       format: state.settings.export_format, data_url: canvas.toDataURL("image/jpeg", 0.9) }) });
-    $("#reportName").textContent = r.name;
-    $("#reportPath").textContent = r.path || "";
-    $("#reportDownload").href = r.url;
-    $("#reportModal").classList.remove("hidden");
+    toast("Отчёт сохранён в хранилище: " + r.name);
   } catch (e) { toast(e.message, false); }
 }
 
@@ -317,26 +274,28 @@ function bindUI() {
   $("#regionChk").onchange = showRegion;
   $("#firesApply").onclick = applyFires;
   $("#firesChk").onchange = applyFires;
-  $("#fireStart").onchange = scheduleFires;
-  $("#fireEnd").onchange = scheduleFires;
-  $("#exMonths").onchange = scheduleFires;
   $("#tableBtn").onclick = showTable;
   $("#drawerClose").onclick = () => $("#drawer").classList.add("hidden");
   $("#csvBtn").onclick = () => { window.open(`/api/fires/points?${firesQuery()}&format=csv&save=1`); };
   $("#wxLoad").onclick = loadWeather;
   $("#riskBtn").onclick = () => {
-    $("#confirmRes").textContent = RES_M[String(state.settings.risk_res)] || "100";
+    const r = +state.settings.risk_res;
+    const n = ids().length || state.districts.length;
+    $("#confirmText").textContent = `Карта ${resLabel(r)}/пиксель · районов: ${n}. Расчёт может потребовать времени.`;
+    $("#confirmHint").textContent = (r <= 0.001 && n > 1)
+      ? "100 м для нескольких районов — очень тяжёлый расчёт. Рекомендуется 500 м — 1 км в настройках."
+      : "";
     $("#confirmModal").classList.remove("hidden");
   };
   $("#confirmYes").onclick = runRisk;
   $("#confirmNo").onclick = () => $("#confirmModal").classList.add("hidden");
-  $("#riskTifBtn").onclick = downloadRisk;
   $("#placeAfter").onchange = () => {
     const v = $("#placeAfter").value;
     map.getPane("risk").style.zIndex = v ? PANE_Z[v] - 1 : PANE_Z.risk;
+    state.risk.forEach(o => { map.removeLayer(o); o.addTo(map); });
+    toast(v ? `Карта рисков размещена под слоем «${LAYER_RU[v] || v}»` : "Карта рисков размещена под всеми слоями");
   };
   $("#reportBtn").onclick = makeReport;
-  $("#reportClose").onclick = () => $("#reportModal").classList.add("hidden");
   $("#settingsBtn").onclick = () => {
     $("#setModel").value = state.settings.model;
     $("#setHorizon").value = String(state.settings.horizon);
