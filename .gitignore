@@ -21,3 +21,17 @@ npm-debug.log*
 # OS
 .DS_Store
 Thumbs.db
+
+05_service/data/
+05_service/storage/
+__pycache__/
+*.pyc
+.venv/
+.env
+05_service/data/
+05_service/storage/
+05_service/ml/artifacts/dataset_*.parquet
+__pycache__/
+*.pyc
+.venv/
+.env

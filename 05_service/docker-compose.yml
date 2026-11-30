@@ -1,0 +1,30 @@
+services:
+  backend:
+    build: { context: .., dockerfile: 05_service/Dockerfile }
+    ports: ["8000:8000"]
+    environment:
+      LD_SECRET: ${LD_SECRET:-dev-secret}
+      LD_FORECAST_24: http://forecast24:8001
+      LD_FORECAST_48: http://forecast48:8002
+      LD_FORECAST_72: http://forecast72:8003
+      YANDEX_WEATHER_KEY: ${YANDEX_WEATHER_KEY:-}
+      GISMETEO_KEY: ${GISMETEO_KEY:-}
+    volumes:
+      - ./data:/srv/data
+      - ./storage:/srv/storage
+      - ./ml/artifacts:/srv/ml/artifacts
+  forecast24:
+    build: { context: .., dockerfile: 05_service/Dockerfile }
+    command: uvicorn forecast_service.app:app --host 0.0.0.0 --port 8001
+    environment: { HORIZON: "24" }
+    volumes: [ ./ml/artifacts:/srv/ml/artifacts ]
+  forecast48:
+    build: { context: .., dockerfile: 05_service/Dockerfile }
+    command: uvicorn forecast_service.app:app --host 0.0.0.0 --port 8002
+    environment: { HORIZON: "48" }
+    volumes: [ ./ml/artifacts:/srv/ml/artifacts ]
+  forecast72:
+    build: { context: .., dockerfile: 05_service/Dockerfile }
+    command: uvicorn forecast_service.app:app --host 0.0.0.0 --port 8003
+    environment: { HORIZON: "72" }
+    volumes: [ ./ml/artifacts:/srv/ml/artifacts ]

@@ -1,0 +1,1 @@
+{"n_pos": 8488, "n_neg": 8488, "features": ["month", "zone", "dist_settl", "pop_near", "dist_road", "dist_water", "dist_forest", "dist_power", "dist_rail", "elev", "slope", "aspect", "dry_days", "p7", "p14", "p21", "p28", "t7", "t14", "t30", "hot_days", "wind_max", "wind_mean", "wind_min"]}

@@ -1,0 +1,29 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Хранилище — Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<header class="top"><a class="brand" href="/app.html"><img src="/img/logo.svg">Лесной дозор</a>
+  <nav><a href="/app.html">Карта</a><a href="/cabinet.html">Кабинет</a><button onclick="logout()">Выйти</button></nav></header>
+<div class="card" style="max-width:860px"><h2>Хранилище данных пользователя</h2>
+  <div class="row"><button class="btn sec" id="refreshClim">Обновить суточные климатические данные (задача 7)</button></div>
+  <table class="tbl" id="tbl"><tr><th>Файл</th><th>Тип</th><th>Размер</th><th>Создан</th><th></th></tr></table>
+</div>
+<script src="/js/common.js"></script>
+<script>
+mountFooter();
+async function load() {
+  const files = await api("/api/storage/files");
+  document.getElementById("tbl").innerHTML =
+    "<tr><th>Файл</th><th>Тип</th><th>Размер</th><th>Создан</th><th></th></tr>" +
+    files.map(f => `<tr><td>${f.name}</td><td>${f.kind}</td><td>${(f.size/1024).toFixed(1)} КБ</td>
+      <td>${f.created.replace("T"," ").slice(0,19)}</td>
+      <td><a href="/api/storage/files/${f.id}/download">скачать</a> ·
+      <a href="#" onclick="del(${f.id});return false">удалить</a></td></tr>`).join("");
+}
+async function del(id) { await api("/api/storage/files/" + id, { method: "DELETE" }); load(); }
+document.getElementById("refreshClim").onclick = async () => {
+  try { toast((await api("/api/rasters/climate/refresh", { method: "POST" })).message); }
+  catch (e) { toast(e.message, false); }
+};
+load();
+</script>
+</body></html>

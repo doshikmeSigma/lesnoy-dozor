@@ -1,0 +1,25 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Методы — Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<header class="top"><a class="brand" href="/app.html"><img src="/img/logo.svg">Лесной дозор</a>
+  <nav><a href="/app.html">Карта</a><a href="/data.html">Данные</a><button onclick="logout()">Выйти</button></nav></header>
+<div class="card" style="max-width:860px"><h2>Методы и точность прогноза</h2>
+  <div id="desc"></div><h3>Метрики по горизонтам и типам моделей</h3><div id="metrics"></div></div>
+<script src="/js/common.js"></script>
+<script>
+mountFooter();
+(async () => {
+  const d = await api("/api/info/methods");
+  document.getElementById("desc").innerHTML = d.description.map(t => `<p>• ${t}</p>`).join("");
+  const m = d.metrics;
+  if (!m) { document.getElementById("metrics").textContent = "Модели ещё не обучены (python -m ml.s07_train)."; return; }
+  const cols = ["roc_auc","pr_auc","accuracy","precision","recall","f1","brier"];
+  let html = `<table class="tbl"><tr><th>Горизонт</th><th>Модель</th>${cols.map(c=>`<th>${c}</th>`).join("")}<th>n тест</th></tr>`;
+  for (const [h, info] of Object.entries(m.horizons))
+    for (const kind of ["gb","lr"])
+      if (info[kind]) html += `<tr><td>${h} ч</td><td>${kind==="gb"?"бустинг":"лог. регрессия"}</td>${cols.map(c=>`<td>${info[kind][c]}</td>`).join("")}<td>${info.n_test}</td></tr>`;
+  document.getElementById("metrics").innerHTML = html + "</table>" +
+    `<p class="muted">Разделение: ${Object.values(m.horizons)[0].split} · обучено ${m.trained_at}</p>`;
+})();
+</script>
+</body></html>

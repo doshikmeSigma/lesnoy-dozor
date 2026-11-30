@@ -1,0 +1,49 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Регистрация — Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<div class="card">
+  <h2>Регистрация пользователя</h2>
+  <div class="form">
+    <label>Ф.И.О.</label><input id="full_name">
+    <label>Почта</label><input id="email" type="email">
+    <label>Цель использования</label>
+    <select id="purpose"><option>Мониторинг пожаров</option><option>Прогнозирование рисков</option>
+      <option>Научные исследования</option><option>Образование</option><option>Иное</option></select>
+    <label>Страна</label>
+    <select id="country"><option>Россия</option><option>Казахстан</option><option>Беларусь</option><option>Другая</option></select>
+    <label>Регион</label><select id="region"><option>Иркутская область</option></select>
+    <label>Район / город</label><input id="city" placeholder="например, Иркутск">
+    <label>Организация</label><input id="organization">
+    <label>Логин</label><input id="login">
+    <label>Пароль (от 6 символов)</label><input id="password" type="password">
+    <label>Подтверждение каптчи</label>
+    <div class="row"><img id="capImg" alt="каптча" style="height:60px">
+      <button class="btn sec" id="capRefresh" type="button">↻</button></div>
+    <input id="captcha_text" placeholder="символы с картинки">
+    <div class="row"><button class="btn" id="regBtn">Зарегистрироваться</button>
+      <a href="/index.html">Назад</a></div>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+mountFooter();
+let capId = null;
+async function loadCaptcha() {
+  const r = await fetch("/api/auth/captcha"); const c = await r.json();
+  capId = c.id; document.getElementById("capImg").src = c.image;
+}
+document.getElementById("capRefresh").onclick = loadCaptcha;
+loadCaptcha();
+document.getElementById("regBtn").onclick = async () => {
+  const v = id => document.getElementById(id).value;
+  try {
+    await api("/api/auth/register", { method: "POST", body: JSON.stringify({
+      full_name: v("full_name"), email: v("email"), purpose: v("purpose"),
+      country: v("country"), region: v("region"), city: v("city"),
+      organization: v("organization"), login: v("login"), password: v("password"),
+      captcha_id: capId, captcha_text: v("captcha_text") }) });
+    location.href = "/app.html";
+  } catch (e) { toast(e.message, false); loadCaptcha(); }
+};
+</script>
+</body></html>

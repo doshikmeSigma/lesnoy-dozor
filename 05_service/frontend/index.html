@@ -1,0 +1,38 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<div class="hero">
+  <img src="/img/logo.svg" alt="Лесной дозор">
+  <h1 style="color:#1b5e20">Лесной дозор</h1>
+  <p>Веб-сервис оценки и краткосрочного прогноза пожароопасной ситуации<br>Иркутская область · 24 / 48 / 72 часа</p>
+</div>
+<div class="card">
+  <div class="row" style="justify-content:center">
+    <a class="btn" href="/register.html"><button class="btn">Регистрация</button></a>
+    <button class="btn sec" id="guestBtn">Зайти как гость</button>
+  </div>
+  <hr style="margin:18px 18px;border:none;border-top:1px solid #d7ddd4">
+  <h2 style="font-size:16px">Вход для зарегистрированных пользователей</h2>
+  <div class="form">
+    <label>Логин</label><input id="login">
+    <label>Пароль</label><input id="password" type="password">
+    <div class="row"><button class="btn" id="loginBtn">Войти</button></div>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+mountFooter();
+document.getElementById("guestBtn").onclick = async () => {
+  await api("/api/auth/guest", { method: "POST" }); location.href = "/app.html";
+};
+document.getElementById("loginBtn").onclick = async () => {
+  try {
+    await api("/api/auth/login", { method: "POST", body: JSON.stringify({
+      login: document.getElementById("login").value,
+      password: document.getElementById("password").value }) });
+    location.href = "/app.html";
+  } catch (e) { toast(e.message, false); }
+};
+</script>
+</body></html>

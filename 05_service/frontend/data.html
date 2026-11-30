@@ -1,0 +1,18 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Данные — Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<header class="top"><a class="brand" href="/app.html"><img src="/img/logo.svg">Лесной дозор</a>
+  <nav><a href="/app.html">Карта</a><a href="/methods.html">Методы</a><button onclick="logout()">Выйти</button></nav></header>
+<div class="card" style="max-width:860px"><h2>Данные проекта</h2><div id="stats" class="muted"></div><div id="content"></div></div>
+<script src="/js/common.js"></script>
+<script>
+mountFooter();
+(async () => {
+  const d = await api("/api/info/data");
+  document.getElementById("stats").textContent =
+    `Пожаров: ${d.stats.fires} · Районов: ${d.stats.districts} · Климат: ${d.stats.climate.start || "—"} … ${d.stats.climate.end || "—"} (${d.stats.climate.points || 0} точек сетки)`;
+  document.getElementById("content").innerHTML = d.sections.map(s =>
+    `<div class="block"><h3>${s.title}</h3><p>${s.text}</p></div>`).join("");
+})();
+</script>
+</body></html>

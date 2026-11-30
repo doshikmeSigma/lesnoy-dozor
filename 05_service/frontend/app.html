@@ -1,0 +1,114 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лесной дозор — главное окно</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<header class="top">
+  <a class="brand" href="/app.html"><img src="/img/logo.svg" alt="">Лесной дозор</a>
+  <nav>
+    <a href="/data.html">Данные</a>
+    <a href="/methods.html">Методы</a>
+    <a href="/storage.html">Хранилище</a>
+    <button id="settingsBtn">⚙ Настройки</button>
+    <a href="/cabinet.html" title="Личный кабинет">👤 <span id="userName"></span></a>
+    <button onclick="logout()">Выйти</button>
+  </nav>
+</header>
+<div class="layout">
+  <aside class="panel">
+    <div class="block"><h3>Регион</h3>
+      <label class="chk"><input type="checkbox" id="regionChk" checked> Иркутская область</label>
+    </div>
+    <div class="block"><h3>Районы (можно несколько)</h3>
+      <div id="districtList" style="max-height:180px;overflow:auto"></div>
+      <div class="muted">Данные слоёв грузятся только по выбранным районам</div>
+    </div>
+    <div class="block"><h3>История пожаров</h3>
+      <label class="chk"><input type="checkbox" id="firesChk"> Показать пожары</label>
+      <div class="row"><input type="date" id="fireStart" value="2021-01-01">
+        <input type="date" id="fireEnd" value="2025-12-31"></div>
+      <label class="muted">Исключить месяцы:</label>
+      <select id="exMonths" multiple size="4" style="width:100%">
+        <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
+        <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
+        <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
+        <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
+      </select>
+      <div class="row"><button class="btn" id="firesApply">Применить запрос</button>
+        <button class="btn sec" id="tableBtn">Таблица</button></div>
+    </div>
+    <div class="block"><h3>Прогноз</h3>
+      <label class="muted">Период</label>
+      <select id="horizon" style="width:100%"><option value="24">24 часа</option>
+        <option value="48">48 часов</option><option value="72">72 часа</option></select>
+      <label class="muted">Прогноз погоды — источник</label>
+      <select id="wxSource" style="width:100%"></select>
+      <div class="row"><button class="btn" id="wxLoad">Загрузить данные</button></div>
+      <div class="row"><button class="btn" id="riskBtn">Прогнозная карта пожароопасности</button></div>
+      <label class="muted">Поместить карту после слоя</label>
+      <select id="placeAfter" style="width:100%"><option value="">(под всеми слоями)</option></select>
+      <div class="row"><button class="btn sec" id="reportBtn">Отчёт (PDF/JPEG) в хранилище</button></div>
+    </div>
+  </aside>
+  <div id="map">
+    <div class="mapctl">
+      <div class="grp"><button id="zin">+</button><button id="zout">−</button>
+        <button id="layersBtn" title="Слои">▦</button><button id="panBtn" title="Перемещение (ладонь)">✋</button></div>
+      <div class="popover hidden" id="layersPop">
+        <b style="font-size:13px">Базовая карта</b>
+        <label class="chk"><input type="radio" name="base" value="osm" checked> OSM (вектор)</label>
+        <label class="chk"><input type="radio" name="base" value="sat"> Спутник (Esri, ~0.5–1 м)</label>
+        <hr><b style="font-size:13px">Слои</b>
+        <label class="chk"><input type="checkbox" data-layer="settlements"> Населённые пункты</label>
+        <label class="chk"><input type="checkbox" data-layer="roads"> Дороги</label>
+        <label class="chk"><input type="checkbox" data-layer="water"> Гидрография</label>
+        <label class="chk"><input type="checkbox" data-layer="airports"> Аэропорты</label>
+        <label class="chk"><input type="checkbox" data-layer="rail"> Железные дороги</label>
+        <label class="chk"><input type="checkbox" data-layer="power"> ЛЭП</label>
+        <label class="chk"><input type="checkbox" data-layer="forest"> Лес</label>
+        <hr><b style="font-size:13px">Рельеф (300 м/пиксель)</b>
+        <label class="chk"><input type="radio" name="relief" value="" checked> нет</label>
+        <label class="chk"><input type="radio" name="relief" value="elev"> Высота, м</label>
+        <label class="chk"><input type="radio" name="relief" value="slope"> Уклон, °</label>
+        <label class="chk"><input type="radio" name="relief" value="aspect"> Экспозиция склона</label>
+      </div>
+    </div>
+    <div class="legend hidden" id="legend"></div>
+    <div class="drawer hidden" id="drawer">
+      <div class="row"><b>Атрибуты пожаров</b>
+        <button class="btn sec" id="csvBtn">Экспорт CSV в хранилище</button>
+        <button class="btn warn" id="drawerClose">Закрыть</button></div>
+      <div id="tblWrap"></div>
+    </div>
+  </div>
+</div>
+<div class="modal hidden" id="confirmModal"><div class="box">
+  <h3>Рассчитать риски возникновения пожаров?</h3>
+  <p>Карта 100 метров/пиксель. Расчёт может потребовать времени.</p>
+  <div class="row"><button class="btn" id="confirmYes">ДА</button>
+    <button class="btn warn" id="confirmNo">НЕТ</button></div>
+</div></div>
+<div class="modal hidden" id="settingsModal"><div class="box">
+  <h3>Настройки</h3>
+  <div class="form">
+    <label>Модель прогноза</label>
+    <select id="setModel"><option value="gb">Градиентный бустинг</option>
+      <option value="lr">Логистическая регрессия</option></select>
+    <label>Период прогноза по умолчанию</label>
+    <select id="setHorizon"><option value="24">24 ч</option><option value="48">48 ч</option><option value="72">72 ч</option></select>
+    <label>Формат отчёта</label>
+    <select id="setFormat"><option value="pdf">PDF</option><option value="jpeg">JPEG</option></select>
+    <label>Разрешение карты рисков</label>
+    <select id="setRes"><option value="0.0009">100 м</option><option value="0.0027">300 м</option>
+      <option value="0.0045">500 м</option><option value="0.009">1 км</option></select>
+    <div class="muted">Для всей области (&gt;3 районов) рекомендуется 500 м — 100 м очень тяжёлый расчёт.</div>
+    <div class="row"><button class="btn" id="setSave">Сохранить</button>
+      <button class="btn warn" id="setClose">Закрыть</button></div>
+  </div>
+</div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/app.js"></script>
+</body></html>
