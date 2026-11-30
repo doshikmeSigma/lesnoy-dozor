@@ -1,35 +1,40 @@
 # Документация проекта
 
-Шесть основных документов плюс разборы и скриншоты.
-
 ## Основные документы
 
-| Файл | О чём |
+| Файл | О чём | Статус |
+|---|---|---|
+| VERIFICATION.md | Проверка основного сервиса `05_service`: тесты, API, UI-чеклист | актуальный |
+| IMPROVEMENTS.md | Roadmap модели и продукта, актуальные статусы | актуальный |
+| DATASET.md | Из чего собран датасет v4: источники, sampling, lineage; примечание про датасет `05_service` | актуальный |
+| BASELINE.md | Как обучался baseline v4 в `02_training`: данные, признаки, гиперпараметры, метрики, spatial CV, калибровка | архив исследования v4 |
+| IMPLEMENTATION.md | Проектное видение продукта и платформы: router моделей, decision layer, деплой | видение, частично реализовано в `05_service` |
+| MVP.md | Сценарий, архитектура и API раннего прототипа | архив: код `01_mvp` удалён из рабочего дерева, доступен в git-истории |
+
+## Соответствие старых путей
+
+В архивных документах встречаются пути прежней рабочей папки:
+
+| Старый путь | Актуальный путь |
 |---|---|
-| [MVP.md](MVP.md) | Как работает MVP: сценарий, архитектура, Mermaid-схемы, API, данные |
-| [BASELINE.md](BASELINE.md) | Как обучался baseline: данные, признаки, гиперпараметры, метрики, spatial CV, калибровка |
-| [DATASET.md](DATASET.md) | Из чего собран датасет: источники, sampling, что выкинули, lineage |
-| [IMPLEMENTATION.md](IMPLEMENTATION.md) | Как реализовать их идею полностью: продукт, платформа, router моделей, decision layer, деплой |
-| [IMPROVEMENTS.md](IMPROVEMENTS.md) | Как улучшать модель и продукт: P0/P1/P2, эксперименты, 30/60/90 |
-| [VERIFICATION.md](VERIFICATION.md) | Проверка MVP: тесты, API, метрики, скриншоты |
+| `ml_consult/starter` | `02_training` |
+| `mvp/`, `01_mvp/` | удалён из рабочего дерева, см. git-историю; результаты воспроизводятся в `02_training` |
+| `docs/screenshots/` | `03_docs/screenshots/` |
+| `ml_consult/ISDM_данные_инвентаризация.md` | `03_docs/analysis/ISDM_данные_инвентаризация.md` |
 
 ## Дополнительные разборы
 
-- [Разбор презентации команды и идеи](analysis/разбор_презентации_и_идеи.md)
-- [Инвентаризация данных ИСДМ](analysis/ISDM_данные_инвентаризация.md)
-- [Оркестрация и улучшение модели](analysis/оркестрация_и_улучшение_модели.md)
-- [Консультационный индекс](analysis/README_consultation.md)
+`analysis/` — архив консультаций: разбор презентации команды, инвентаризация данных ИСДМ, оркестрация и улучшение модели, консультационный индекс.
 
 ## Скриншоты
 
-- [Обзор](screenshots/dashboard.jpg)
-- [Бэктест](screenshots/backtest.jpg)
-- [Карточка очага](screenshots/detail.jpg)
-- [Методика](screenshots/methodology.jpg)
+`screenshots/` — интерфейс раннего прототипа (обзор, бэктест, карточка очага, методика). Сохранены как иллюстрации к архивным документам.
 
 ## Быстрые ссылки на артефакты
 
-- MVP: [`../01_mvp`](../01_mvp)
-- Обучение: [`../02_training`](../02_training)
-- Метрики v4: [`../02_training/artifacts_v4/metrics.json`](../02_training/artifacts_v4/metrics.json)
-- Датасет v4: [`../02_training/data/starter_v4.csv`](../02_training/data/starter_v4.csv)
+- Основной сервис: `../05_service`
+- Обучение и baseline v4: `../02_training`
+- Метрики сервиса: `../05_service/ml/artifacts/metrics.json`
+- Метрики v4: `../02_training/artifacts_v4/metrics.json`
+- Датасет v4: `../02_training/data/starter_v4.csv`
+- Контракт ML: `../05_service/ML_CONTRACT.md`

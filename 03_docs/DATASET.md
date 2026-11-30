@@ -1,6 +1,8 @@
 # Из чего собран датасет
 
-Версия v4: `ml_consult/starter/data/starter_v4.csv`. 19 218 строк, 166 колонок, из них 140 признаков.
+Версия v4: `02_training/data/starter_v4.csv`. 19 218 строк, 166 колонок, из них 140 признаков.
+
+> Примечание: документ описывает датасет v4 из `02_training` — исследовательский baseline для клетки 1×1 км. В основном сервисе `05_service` используется другой датасет: 24 признака, точки вместо клеток, негативы пересэмплируются отдельно под каждый горизонт 24/48/72, изотоническая калибровка. См. `05_service/ML_CONTRACT.md`. Упомянутая ниже как необходимая пересэмплировка негативов под 72 ч в `05_service` уже реализована.
 
 ## 1. Источники
 
@@ -29,7 +31,7 @@
 - сжигание порубочных остатков;
 - пожары на землях иных категорий.
 
-Для признаков используются **все** аномалии с флагами, но для обучения occurrence-модели метки берутся из 1-ЛО. Техногенные и «не обнаружен» не считаются пожарами. Полный разбор: `ml_consult/ISDM_данные_инвентаризация.md`.
+Для признаков используются **все** аномалии с флагами, но для обучения occurrence-модели метки берутся из 1-ЛО. Техногенные и «не обнаружен» не считаются пожарами. Полный разбор: `03_docs/analysis/ISDM_данные_инвентаризация.md`.
 
 ### Погода
 
@@ -93,7 +95,7 @@ Case-control 1:5.
 
 В v3 добавлены `cell_hist_fire_count_pre2021`, `cell_hist_large_count_pre2021`, `dist_hist_fire_pre2021`, `is_public_holiday`, `is_may_holiday`, `season_day`. В v4 — `settlement_dist_mean_10km_pre2021`, `settlement_dist_min_10km_pre2021`, `n_fire_pre2021_10km`, `dist_large_fire_pre2021`, `doy_sin1`, `doy_cos1`, `doy_sin2`, `doy_cos2`, `cell_fire_count_prev_norm`.
 
-Полный список: `ml_consult/starter/artifacts_v4/feature_columns_v4.json`.
+Полный список: `02_training/artifacts_v4/feature_columns_v4.json`.
 
 ## 5а. Как строились v3 и v4
 
@@ -119,7 +121,7 @@ v3 и v4 — не новые источники, а более глубокое 
 - гармоники дня года;
 - нормализованная история клетки.
 
-**Защита от утечек.** Все динамические признаки считаются по датам строго раньше `D`. Статические прокси используют только пожары до 2021 года. `label_72h` не входит в признаки: текущая case-control выборка исключает ±3 дня вокруг пожара, поэтому 72-часовой target совпадает с суточным. Для 72 ч нужна отдельная пересэмплировка негативов.
+**Защита от утечек.** Все динамические признаки считаются по датам строго раньше `D`. Статические прокси используют только пожары до 2021 года. `label_72h` не входит в признаки: текущая case-control выборка исключает ±3 дня вокруг пожара, поэтому 72-часовой target совпадает с суточным. Для 72 ч нужна отдельная пересэмплировка негативов — в `05_service` она реализована (см. `05_service/ML_CONTRACT.md`).
 
 ## 6. Что выкинули
 
@@ -173,8 +175,9 @@ fire_points + ISDM + weather
   -> starter_v3.csv (v3, 113 features)
   -> starter_v4.csv (v4, 140 features)
   -> artifacts_v4/test_predictions_2025.csv
-  -> mvp/backend/data/cells.csv
 ```
+
+Реестр `fire_points_irkutsk_2016_2025.csv` и погода `weather_irkutsk_daily.csv` также используются основным сервисом `05_service` (скрипты `ml/s04_fires.py`, `ml/s05_climate.py --csv`).
 
 ## 9. Качество и ограничения
 
@@ -186,19 +189,19 @@ fire_points + ISDM + weather
 - Spatial CV PR-AUC 0,586 ниже time-split 0,664 — часть качества держится на знакомых территориях.
 - 2025 — неполный сезон (1-ЛО до 29 сентября).
 - Датасет не содержит периметров и суточной динамики.
-- 72-часовой target не обучался: negatives исключают ±3 дня вокруг пожара.
+- 72-часовой target в v4 не обучался: negatives исключают ±3 дня вокруг пожара. В `05_service` обучены отдельные модели 24/48/72 с раздельной пересэмплировкой негативов.
 
 ## 10. Как пересобрать
 
 ```bash
-cd ml_consult/starter
-python fetch_weather.py       # погода
-python build_step1.py         # сетка и negatives
-python build_step2.py         # v1 признаки
-python build_step3.py         # v2 признаки
-python build_v3_features.py   # v3: история, климатология, регион
-python build_v4_features.py   # v4: 14/30 дней, статика, календарь
-python baseline_v4.py         # ансамбль, spatial CV, калибровка
+cd 02_training
+python fetch_weather.py
+python build_step1.py
+python build_step2.py
+python build_step3.py
+python build_v3_features.py
+python build_v4_features.py
+python baseline_v4.py
 ```
 
-Готовые файлы уже лежат в `ml_consult/starter/data/` и `ml_consult/starter/artifacts_v4/`.
+Готовые файлы уже лежат в `02_training/data/` и `02_training/artifacts_v4/`.

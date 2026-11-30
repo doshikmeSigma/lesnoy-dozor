@@ -20,11 +20,13 @@ python -m ml.s07_train
 uvicorn backend.app.main:app --port 8000
 ```
 
+В Windows PowerShell активация окружения: `.venv\Scripts\activate`.
+
 Открыть http://127.0.0.1:8000
 
 ## Микросервисы прогноза
 
-Три отдельных процесса, по одному на горизонт:
+Три отдельных процесса, по одному на горизонт. Linux/macOS:
 
 ```bash
 HORIZON=24 uvicorn forecast_service.app:app --port 8001 &
@@ -33,7 +35,21 @@ HORIZON=72 uvicorn forecast_service.app:app --port 8003 &
 uvicorn backend.app.main:app --port 8000
 ```
 
-Если микросервисы недоступны, backend считает локальными моделями из `ml/artifacts`.
+Windows PowerShell — три отдельных терминала из папки `05_service`:
+
+```powershell
+$env:HORIZON="24"; uvicorn forecast_service.app:app --port 8001
+```
+
+```powershell
+$env:HORIZON="48"; uvicorn forecast_service.app:app --port 8002
+```
+
+```powershell
+$env:HORIZON="72"; uvicorn forecast_service.app:app --port 8003
+```
+
+Если микросервисы недоступны, backend считает локальными моделями из `ml/artifacts`. После переобучения перезапустите микросервисы и backend: модели кэшируются в памяти процессов.
 
 ## Docker
 
@@ -49,6 +65,8 @@ docker compose up --build
 python -m pytest backend/tests -q
 ```
 
+11 тестов: auth, настройки, geo, фильтр пожаров, экспорт CSV, защита прогноза без погоды, отчёты JPEG/PDF, гостевые ограничения, страница «Методы». Тесты используют временный каталог данных и собственные фикстуры, реальные данные и модели не затрагиваются.
+
 ## Каталог данных
 
 - `data/geo` — границы области и районов, векторные слои по районам;
@@ -60,7 +78,15 @@ python -m pytest backend/tests -q
 - `storage` — файлы пользователей;
 - `ml/artifacts` — датасеты, модели, метрики.
 
-Обновление климата: `python -m ml.s05_climate --update` или кнопка в разделе «Хранилище».
+## Климат и погода
+
+Климат-куб: NASA POWER (MERRA-2), суточная сетка 0.5° с 2015 года. Обновление: `python -m ml.s05_climate --update` или кнопка в разделе «Хранилище». Фолбэк без интернета: `python -m ml.s05_climate --csv` (12 точек из `02_training/data`).
+
+Прогноз погоды: Open-Meteo (без ключа, резерв MET Norway), Яндекс Погода и GIS Метео (по API-ключам в `.env`).
+
+## Обучение
+
+Негативы пересэмплируются отдельно под каждый горизонт: «жёсткие» точки в 1.5–15 км от пожара в тот же день плюс случайное заполнение у НП/дорог/водоёмов; внутри прогнозного окна нет пожара в радиусе 1 км. Подбор гиперпараметров бустинга — по PR-AUC валидационного года, затем изотоническая калибровка. Сплит: train < (последний год − 1), валидация = последний год − 1, тест = последний год. Контракт модели: `ML_CONTRACT.md`.
 
 ## Производительность
 

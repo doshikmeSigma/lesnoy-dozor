@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import time
 import joblib
 import numpy as np
 import pandas as pd
@@ -12,6 +13,11 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import (roc_auc_score, average_precision_score, accuracy_score,
                              precision_score, recall_score, f1_score, brier_score_loss)
 from core.config import ARTIFACTS, FEATURES, RISK_LOW, RISK_HIGH
+
+try:
+    from sklearn.frozen import FrozenEstimator
+except ImportError:
+    FrozenEstimator = None
 
 
 def metrics(y, p):
@@ -67,7 +73,10 @@ def main():
                 best_ap, best = ap, cfg
         gb = HistGradientBoostingClassifier(random_state=42, early_stopping=False, **best)
         gb.fit(Xtr, ytr)
-        cal = CalibratedClassifierCV(gb, method="isotonic", cv="prefit")
+        if FrozenEstimator is not None:
+            cal = CalibratedClassifierCV(FrozenEstimator(gb), method="isotonic")
+        else:
+            cal = CalibratedClassifierCV(gb, method="isotonic", cv="prefit")
         cal.fit(Xva, yva)
         p_gb = cal.predict_proba(Xte)[:, 1]
 
