@@ -1,0 +1,36 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Личный кабинет — Лесной дозор</title><link rel="stylesheet" href="/css/style.css"></head>
+<body>
+<header class="top"><a class="brand" href="/app.html"><img src="/img/logo.svg">Лесной дозор</a>
+  <nav><a href="/app.html">Карта</a><a href="/storage.html">Хранилище</a><button onclick="logout()">Выйти</button></nav></header>
+<div class="card"><h2>Личный кабинет</h2>
+  <div class="form">
+    <label>Ф.И.О.</label><input id="full_name">
+    <label>Почта</label><input id="email">
+    <label>Цель использования</label><input id="purpose">
+    <label>Страна</label><input id="country">
+    <label>Регион</label><input id="region">
+    <label>Район / город</label><input id="city">
+    <label>Организация</label><input id="organization">
+    <div class="row"><button class="btn" id="saveBtn">Сохранить</button></div>
+    <div class="muted" id="info"></div>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+mountFooter();
+const F = ["full_name","email","purpose","country","region","city","organization"];
+(async () => {
+  const me = await api("/api/auth/me");
+  if (me.is_guest) { document.getElementById("info").textContent = "Гость: регистрация нужна для редактирования профиля и хранилища."; }
+  F.forEach(k => document.getElementById(k).value = me[k] || "");
+  document.getElementById("saveBtn").onclick = async () => {
+    try {
+      const body = {}; F.forEach(k => body[k] = document.getElementById(k).value);
+      await api("/api/auth/me", { method: "PUT", body: JSON.stringify(body) });
+      toast("Профиль сохранён");
+    } catch (e) { toast(e.message, false); }
+  };
+})();
+</script>
+</body></html>

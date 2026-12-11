@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+service/data/
+service/storage/
+__pycache__/
+*.pyc
+.venv/
+.env
+service/data/
+service/storage/
+service/ml/artifacts/dataset_*.parquet
+__pycache__/
+*.pyc
+.venv/
+.env
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+node_modules/
+npm-debug.log*
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+service/data/
+service/storage/
+service/release/
+service/ml/artifacts/dataset_*.parquet

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+data_backup/
+storage/
+release/
+logs/
+ml/artifacts/dataset_*.parquet
