@@ -62,35 +62,37 @@ def _at_points(qxy, qbase, sxy, sd, prefix, cw=(30, 365), nw=(), cap=99.0, r=100
     return out
 
 
-def _at_grid(qxy, base, sxy, sd, prefix, cw=(30, 365), nw=(), cap=99.0, r=10000.0):
-    n = len(qxy)
-    out = _defaults(n, prefix, cw, nw, cap)
-    if len(sxy) == 0:
-        return out
-    bi = int(np.datetime64(str(base), "D").astype(np.int64))
+def _grid_ctx(bi, sxy, sd, nw):
     sdi = sd.astype("datetime64[D]").astype(np.int64)
     past = sdi < bi
-    if past.any():
-        d, _ = cKDTree(sxy[past]).query(qxy, k=1)
-        out[f"{prefix}_prev_dist_km"] = np.minimum(d / 1000.0, cap).astype(np.float32)
+    pxy = sxy[past]
+    ctx = {"bi": bi, "pdi": sdi[past],
+           "tree": cKDTree(pxy) if len(pxy) else None, "win": {}}
     for w in nw:
         m = (sdi >= bi - w) & past
-        if m.any():
-            d, _ = cKDTree(sxy[m]).query(qxy, k=1)
+        ctx["win"][w] = cKDTree(sxy[m]) if m.any() else None
+    return ctx
+
+
+def _at_grid_ctx(qxy, ctx, prefix, cw, nw, cap, r):
+    n = len(qxy)
+    out = _defaults(n, prefix, cw, nw, cap)
+    st = ctx["tree"]
+    if st is None or n == 0:
+        return out
+    d, _ = st.query(qxy, k=1)
+    out[f"{prefix}_prev_dist_km"] = np.minimum(d / 1000.0, cap).astype(np.float32)
+    for w in nw:
+        t = ctx["win"].get(w)
+        if t is not None:
+            d, _ = t.query(qxy, k=1)
             out[f"{prefix}_dist_{w}d"] = np.minimum(d / 1000.0, cap).astype(np.float32)
-    gt = cKDTree(qxy)
-    ds = out[f"{prefix}_days_since_10km"]
-    cnt = {w: out[f"{prefix}_n10km_{w}d"] for w in cw}
-    idx = np.where(past)[0]
-    for k, cells in enumerate(gt.query_ball_point(sxy[idx], r)):
-        if not len(cells):
-            continue
-        c = np.asarray(cells, np.int64)
-        age = bi - sdi[idx[k]]
-        ds[c] = np.minimum(ds[c], np.float32(age))
-        for w in cw:
-            if age <= w:
-                cnt[w][c] += 1.0
+    mat = cKDTree(qxy).sparse_distance_matrix(st, r, output_type="coo_matrix")
+    rows = mat.row.astype(np.int64)
+    age = (ctx["bi"] - ctx["pdi"][mat.col]).astype(np.float32)
+    np.minimum.at(out[f"{prefix}_days_since_10km"], rows, age)
+    for w in cw:
+        out[f"{prefix}_n10km_{w}d"] = np.bincount(rows[age <= w], minlength=n).astype(np.float32)
     return out
 
 
@@ -100,6 +102,7 @@ class HistIndex:
         self.fdates = fdates
         self.ixy = ixy
         self.idates = idates
+        self._gc = {}
 
     @classmethod
     def load(cls):
@@ -142,7 +145,17 @@ class HistIndex:
         io = _at_points(xy, base_dates, self.ixy, self.idates, "isdm", (7, 30), nw=(7,))
         return self._merge(fo, io)
 
+    def grid_ctx(self, base):
+        bi = int(np.datetime64(str(base), "D").astype(np.int64))
+        c = self._gc.get(bi)
+        if c is None:
+            c = {"fire": _grid_ctx(bi, self.fxy, self.fdates, ()),
+                 "isdm": _grid_ctx(bi, self.ixy, self.idates, (7,))}
+            self._gc[bi] = c
+        return c
+
     def at_grid(self, xy, base):
-        fo = _at_grid(xy, base, self.fxy, self.fdates, "fire", (30, 365))
-        io = _at_grid(xy, base, self.ixy, self.idates, "isdm", (7, 30), nw=(7,))
+        c = self.grid_ctx(base)
+        fo = _at_grid_ctx(xy, c["fire"], "fire", (30, 365), (), 99.0, 10000.0)
+        io = _at_grid_ctx(xy, c["isdm"], "isdm", (7, 30), (7,), 99.0, 10000.0)
         return self._merge(fo, io)

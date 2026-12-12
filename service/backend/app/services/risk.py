@@ -1,13 +1,18 @@
 import datetime as dt
 import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-import requests
+import joblib
 from shapely.geometry import shape, Point
-from core.config import RISK, WEATHER, ARTIFACTS, FORECAST_URLS, FEATURES, AGG_KEYS, RASTERS
+from core.config import RISK, ARTIFACTS, FEATURES, RASTERS
 from core import geo, grid, climate
 from ml.features_hist import HistIndex, HIST_FEATURES
 
 _LOCAL = {}
+_WORKERS = max(1, min(int(os.getenv("LD_RISK_WORKERS", "0")) or (os.cpu_count() or 4), 32))
+_CHUNK = 200_000
 
 
 def write_job(jid, obj):
@@ -16,18 +21,24 @@ def write_job(jid, obj):
     p.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
 
 
-def predict(horizon, kind, X):
-    try:
-        r = requests.post(FORECAST_URLS[horizon] + "/predict",
-                          json={"model": kind, "features": X.tolist()}, timeout=600)
-        r.raise_for_status()
-        return np.asarray(r.json()["prob"], np.float32)
-    except requests.RequestException:
-        import joblib
-        key = (horizon, kind)
-        if key not in _LOCAL:
-            _LOCAL[key] = joblib.load(ARTIFACTS / f"model_{horizon}_{kind}.joblib")
-        return _LOCAL[key].predict_proba(X)[:, 1].astype(np.float32)
+def _set_threads(m, n):
+    targets = [getattr(m, "estimator", None)]
+    targets += [getattr(c, "estimator", None) for c in getattr(m, "calibrated_classifiers_", [])]
+    for e in targets:
+        e = getattr(e, "estimator", e)
+        if e is not None and hasattr(e, "set_params"):
+            try:
+                e.set_params(thread_count=n)
+            except Exception:
+                pass
+    return m
+
+
+def _local_model(horizon, kind):
+    key = (horizon, kind)
+    if key not in _LOCAL:
+        _LOCAL[key] = _set_threads(joblib.load(ARTIFACTS / f"model_{horizon}_{kind}.joblib"), _WORKERS)
+    return _LOCAL[key]
 
 
 def build_static(f, tr, shape_hw, res, tick=None):
@@ -91,12 +102,70 @@ def build_static(f, tr, shape_hw, res, tick=None):
     return out
 
 
+def _gather_all(feat, rows, month):
+    n = len(rows)
+    p = len(FEATURES)
+    X = np.empty((n, p), np.float32)
+    X[:, 0] = month
+    r, c = rows[:, 0], rows[:, 1]
+
+    def fill(jk):
+        j, k = jk
+        X[:, j] = feat[k][r, c]
+
+    with ThreadPoolExecutor(max_workers=_WORKERS) as ex:
+        list(ex.map(fill, enumerate(FEATURES[1:], start=1)))
+    return X
+
+
+def _predict(model, X, rows, prob, tick):
+    n = len(rows)
+    done = 0
+    for s in range(0, n, _CHUNK):
+        e = min(n, s + _CHUNK)
+        rc = rows[s:e]
+        prob[rc[:, 0], rc[:, 1]] = model.predict_proba(X[s:e])[:, 1].astype(np.float32)
+        done += e - s
+        tick(done)
+
+
+def _history(hist, did, res, base_date, tr, rows, shape_hw):
+    h, w = shape_hw
+    cache = RISK / "hist" / f"{did}_{res}_{base_date}_{len(FEATURES)}.npz"
+    if cache.exists():
+        with np.load(cache) as z:
+            return {k: z[k] for k in z.files}
+    hv = {k: np.full((h, w), np.nan, np.float32) for k in HIST_FEATURES}
+    chunks = [rows[s:s + 200_000] for s in range(0, len(rows), 200_000)]
+
+    def work(rc):
+        r, c = rc[:, 0], rc[:, 1]
+        lon = tr.c + (c + 0.5) * tr.a
+        lat = tr.f + (r + 0.5) * tr.e
+        xv, yv = geo.TO_LOCAL.transform(lon, lat)
+        return rc, hist.at_grid(np.column_stack([xv, yv]), base_date)
+
+    if chunks:
+        with ThreadPoolExecutor(max_workers=min(_WORKERS, len(chunks))) as ex:
+            for rc, hb in ex.map(work, chunks):
+                r, c = rc[:, 0], rc[:, 1]
+                for k in HIST_FEATURES:
+                    hv[k][r, c] = hb[k]
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(cache, **hv)
+    for p in cache.parent.glob(f"{did}_{res}_*.npz"):
+        if p != cache:
+            p.unlink(missing_ok=True)
+    return hv
+
+
 def run_risk(jid, horizon, kind, district_ids, res):
     kind = "cat"
     job = {"id": jid, "status": "running", "progress": 0, "stage": "Запуск", "horizon": horizon,
            "model": kind, "res": res, "districts": district_ids,
-           "created": dt.datetime.now().isoformat()}
+           "created": dt.datetime.now().isoformat(), "timings": {}}
     write_job(jid, job)
+    t_job = time.perf_counter()
     try:
         if not (ARTIFACTS / f"model_{horizon}_{kind}.joblib").exists():
             raise RuntimeError("Модель не обучена: запустите python -m ml.s07_train")
@@ -105,59 +174,82 @@ def run_risk(jid, horizon, kind, district_ids, res):
         base_date = end_date - dt.timedelta(days=horizon // 24)
         fc = climate.forecast_daily_from_weather(cube, district_ids)
         agg_pts = climate.aggregates(cube, end_date, forecast=fc)
-        xy = climate.cube_xy(cube)
         districts = {f["properties"]["id"]: f for f in geo.load_districts()}
         hist = HistIndex.load()
+        hist.grid_ctx(base_date)
         outdir = RISK / "jobs" / jid
         outdir.mkdir(parents=True, exist_ok=True)
         result, legend = [], None
+        N = len(district_ids)
         for n, did in enumerate(district_ids):
             f = districts[did]
             name = f["properties"].get("name", str(did))
             tr, w, h, b = grid.grid_for(shape(f["geometry"]).bounds, res)
+            t = {}
             job["stage"] = f"Подготовка статики: {name}"
-            job["progress"] = int(50 * n / len(district_ids))
+            job["progress"] = int(100 * n / N)
             write_job(jid, job)
 
             def tick(label, frac, n=n, name=name):
                 job["stage"] = f"Статика: {name} · {label}"
-                job["progress"] = int(50 * (n + frac) / len(district_ids))
+                job["progress"] = int(100 * (n + 0.5 * frac) / N)
                 write_job(jid, job)
 
+            t0 = time.perf_counter()
             static = build_static(f, tr, (h, w), res, tick)
-            agg = {k: grid.idw(xy, agg_pts[k], tr, (h, w)) for k in AGG_KEYS}
+            t["static"] = time.perf_counter() - t0
+
+            job["stage"] = f"Климат: {name}"
+            job["progress"] = int(100 * (n + 0.5) / N)
+            write_job(jid, job)
+            t0 = time.perf_counter()
+            agg = climate.aggregates_on_grid(cube, tr, (h, w), end_date, agg=agg_pts, workers=_WORKERS)
+            t["agg"] = time.perf_counter() - t0
+
             feat = {**static, **agg}
             valid = np.isfinite(static["elev"])
             rows = np.argwhere(valid)
-            hv = {k: np.full((h, w), np.nan, np.float32) for k in HIST_FEATURES}
-            for s in range(0, len(rows), 200_000):
-                rc = rows[s:s + 200_000]
-                r, c = rc[:, 0], rc[:, 1]
-                lon = tr.c + (c + 0.5) * tr.a
-                lat = tr.f + (r + 0.5) * tr.e
-                xv, yv = geo.TO_LOCAL.transform(lon, lat)
-                hb = hist.at_grid(np.column_stack([xv, yv]), base_date)
-                for k in HIST_FEATURES:
-                    hv[k][r, c] = hb[k]
+
+            job["stage"] = f"История: {name}"
+            job["progress"] = int(100 * (n + 0.55) / N)
+            write_job(jid, job)
+            t0 = time.perf_counter()
+            hv = _history(hist, did, res, base_date, tr, rows, (h, w))
+            t["hist"] = time.perf_counter() - t0
             feat.update(hv)
+
             prob = np.full((h, w), np.nan, np.float32)
             job["stage"] = f"Прогноз: {name}"
             write_job(jid, job)
-            for s in range(0, len(rows), 50_000):
-                rc = rows[s:s + 50_000]
-                r, c = rc[:, 0], rc[:, 1]
-                X = np.column_stack([np.full(len(rc), end_date.month, np.float32)] +
-                                    [feat[k][r, c] for k in FEATURES[1:]])
-                prob[r, c] = predict(horizon, kind, X)
-                job["progress"] = int(50 + 50 * (n + (s + len(rc)) / max(1, len(rows))) / len(district_ids))
+            total = max(1, len(rows))
+
+            def ptick(done, n=n, name=name, total=total):
+                job["stage"] = f"Прогноз: {name} · {int(100 * done / total)}%"
+                job["progress"] = int(100 * (n + 0.65 + 0.35 * done / total) / N)
                 write_job(jid, job)
+
+            t0 = time.perf_counter()
+            print(f"[risk] predict: CatBoost threads={_WORKERS}, rows={len(rows)}", flush=True)
+            X = _gather_all(feat, rows, end_date.month)
+            del feat, static, agg, hv
+            model = _local_model(horizon, kind)
+            _predict(model, X, rows, prob, ptick)
+            del X
+            t["predict"] = time.perf_counter() - t0
+
+            t0 = time.perf_counter()
             grid.write_tif(outdir / f"{did}.tif", np.nan_to_num(prob, nan=grid.NODATA), tr)
             legend = grid.save_png(prob, "risk", outdir / f"{did}.png")
+            t["save"] = time.perf_counter() - t0
+            t["total"] = sum(t.values())
+            job["timings"][str(did)] = {k: round(v, 2) for k, v in t.items()}
+            print(f"[risk] {name}: " + " ".join(f"{k} {v:.1f}s" for k, v in t.items()), flush=True)
             result.append({"id": did, "bounds": list(b), "png": f"{did}.png", "tif": f"{did}.tif"})
         job.update(status="done", progress=100, stage="Готово",
                    finished=dt.datetime.now().isoformat(),
                    result={"districts": result, "legend": legend,
                            "target_date": str(end_date), "horizon": horizon, "model": kind})
+        job["timings"]["total"] = round(time.perf_counter() - t_job, 2)
     except Exception as e:
         job.update(status="error", error=f"Ошибка расчёта рисков: {e}")
     write_job(jid, job)

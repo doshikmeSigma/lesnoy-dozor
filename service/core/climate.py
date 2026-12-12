@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import math
+import os
 import time
 import numpy as np
 import requests
@@ -364,10 +365,34 @@ def aggregates_at_points(cube, xs, ys, end_dates, horizon_days=0, noise=False):
     return out
 
 
+def aggregates_on_grid(cube, transform, shape, end_date, forecast=None, agg=None, workers=None):
+    if agg is None:
+        agg = aggregates(cube, end_date, forecast)
+    h, w = shape
+    out = {k: np.empty((h, w), np.float32) for k in AGG_KEYS}
+    xs = transform.c + (np.arange(w) + 0.5) * transform.a
+    nw = workers or min(os.cpu_count() or 1, 16)
+    bounds = [(r0, min(h, r0 + 256)) for r0 in range(0, h, 256)]
+
+    def work(rb):
+        r0, r1 = rb
+        ys = transform.f + (np.arange(r0, r1) + 0.5) * transform.e
+        gx, gy = np.meshgrid(xs, ys)
+        idx, wts = _interp_weights(cube["lats"], cube["lons"], gx.ravel(), gy.ravel())
+        for k in AGG_KEYS:
+            out[k][r0:r1] = (agg[k][idx] * wts).sum(axis=1).reshape(r1 - r0, w)
+
+    if nw > 1 and len(bounds) > 1:
+        with ThreadPoolExecutor(max_workers=nw) as ex:
+            list(ex.map(work, bounds))
+    else:
+        for rb in bounds:
+            work(rb)
+    return out
+
+
 def aggregate_rasters(cube, transform, shape, end_date, forecast=None):
-    agg = aggregates(cube, end_date, forecast)
-    xy = cube_xy(cube)
-    return {k: grid.idw(xy, agg[k], transform, shape) for k in AGG_KEYS}
+    return aggregates_on_grid(cube, transform, shape, end_date, forecast)
 
 
 def forecast_daily_from_weather(cube, district_ids):

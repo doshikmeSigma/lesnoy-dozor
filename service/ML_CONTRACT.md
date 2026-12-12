@@ -70,8 +70,9 @@
 ## 3. Микросервис прогноза (`forecast_service/app.py`)
 - `HORIZON=24|48|72 uvicorn forecast_service.app:app --port 8001|8002|8003`.
 - `GET /health` → `{horizon, models}`; `POST /predict` body `{model: "cat", features: [[...35 floats...], ...]}` → `{horizon, model, prob}`.
-- Батч ≤ 200 000 строк. При недоступности микросервиса бэкенд грузит локальный `model_{H}_cat.joblib`.
-- После переобучения перезапустить микросервисы и backend (модели кэшируются в памяти).
+- `POST /predict_bin?model=cat&n={rows}&p={cols}` — тело `n*p` float32 (little-endian), ответ `prob` float32 (`application/octet-stream`). Батч ≤ 200 000 строк.
+- Карта риска (`run_risk`) считается локальным CatBoost в ОДНОМ процессе с нативной многопоточностью (`thread_count` = число ядер, переопределяется `LD_RISK_WORKERS`); микросервисы — опциональный API и резерв, для локального запуска не обязательны (`--no-micro`).
+- После переобучения перезапустить backend (модель кэшируется в памяти); микросервисы, если подняты, тоже перезапустить.
 
 ## 4. Датасеты
 `ml/artifacts/dataset_{1,2,3}d.parquet`: id, x, y, fire, date_base, date_target, year, neg_type + FEATURES.
@@ -88,6 +89,9 @@ train < (max_year − 1), val = max_year − 1, test = max_year. Протоко�
 guardrail — recall_top30 не падает; разница <0.005 PR считается шумом.
 
 ## 6. Что синхронизировать при изменении признаков
-`core/config.py::FEATURES`, `backend/app/services/risk.py::run_risk` (сборка X), `ml/s06_dataset.py`,
-`ml/s07_train.py`, `ML_CONTRACT.md`. `forecast_service/app.py` размерностно-агностичен.
-Кэш статики риска ключуется числом признаков (`{did}_{res}_{len(FEATURES)}.npz`).
+`core/config.py::FEATURES`, `backend/app/services/risk.py::run_risk` (сборка X),
+`ml/s06_dataset.py`, `ml/s07_train.py`, `ML_CONTRACT.md`. `forecast_service/app.py` размерностно-агностичен.
+Кэш статики риска ключуется числом признаков (`{did}_{res}_{len(FEATURES)}.npz`), кэш истории — датой базы
+(`hist/{did}_{res}_{base_date}_{len(FEATURES)}.npz`). Климат на сетке — билинейно (`climate.aggregates_on_grid`),
+как `aggregates_at_points` в обучении. Матрица признаков собирается один раз в памяти, сетки признаков
+освобождаются перед прогнозом; предсказание — нативными потоками CatBoost.
