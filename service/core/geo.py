@@ -102,10 +102,10 @@ def elements_to_features(elements):
 
 def save_json(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, ensure_ascii=False))
+    path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
 
 def load_json(path):
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 def load_region():
     return load_json(GEO / "region.geojson")

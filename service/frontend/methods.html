@@ -5,7 +5,7 @@
   <nav><a href="/app.html">Карта</a><a href="/data.html">Данные</a><button onclick="logout()">Выйти</button></nav></header>
 <div class="card" style="max-width:860px"><h2>Методы и точность прогноза</h2>
   <div id="desc"></div><h3>Метрики по горизонтам прогноза</h3>
-  <p class="muted">Модель: градиентный бустинг (HistGradientBoosting) с изотонической калибровкой, отдельная на каждый горизонт.</p>
+  <p class="muted">Модель: CatBoost с изотонической калибровкой, отдельная на каждый горизонт.</p>
   <div id="metrics"></div></div>
 <script src="/js/common.js"></script>
 <script>
@@ -18,7 +18,7 @@ mountFooter();
   const cols = ["roc_auc","pr_auc","accuracy","precision","recall","f1","brier"];
   let html = `<table class="tbl"><tr><th>Горизонт</th>${cols.map(c=>`<th>${c}</th>`).join("")}<th>n тест</th></tr>`;
   for (const [h, info] of Object.entries(m.horizons))
-    if (info.gb) html += `<tr><td>${h} ч</td>${cols.map(c=>`<td>${info.gb[c]}</td>`).join("")}<td>${info.n_test}</td></tr>`;
+    if (info.cat) html += `<tr><td>${h} ч</td>${cols.map(c=>`<td>${info.cat[c]}</td>`).join("")}<td>${info.n_test}</td></tr>`;
   document.getElementById("metrics").innerHTML = html + "</table>" +
     `<p class="muted">Разделение: ${Object.values(m.horizons)[0].split} · обучено ${m.trained_at}</p>`;
 })();

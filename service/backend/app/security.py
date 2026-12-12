@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from backend.app.db import get_db
 from backend.app.models import User
 
-DEFAULT_SETTINGS = {"model": "gb", "horizon": 24, "export_format": "pdf", "risk_res": 0.0009}
+DEFAULT_SETTINGS = {"model": "cat", "horizon": 24, "export_format": "pdf", "risk_res": 0.0009}
 
 
 def hash_password(p):
@@ -67,8 +67,14 @@ def require_user(u=Depends(current_user)):
 
 
 def user_settings(u):
-    s = dict(DEFAULT_SETTINGS)
-    raw = u.settings if isinstance(u.settings, dict) else json.loads(u.settings or "{}")
-    s.update(raw)
-    s["model"] = "gb"
+    try:
+        s = json.loads(u.settings) if getattr(u, "settings", None) else {}
+    except Exception:
+        s = {}
+    if s.get("model") == "gb":
+        s["model"] = "cat"
+    s.setdefault("model", "cat")
+    s.setdefault("horizon", 24)
+    s.setdefault("export_format", "pdf")
+    s.setdefault("risk_res", 0.0027)
     return s

@@ -8,7 +8,7 @@ def main():
     df = pd.read_parquet(ARTIFACTS / "dataset_1d.parquet")
     ty = int(df.year.max())
     te = df[df.year == ty].reset_index(drop=True)
-    m = joblib.load(ARTIFACTS / "model_24_gb.joblib")
+    m = joblib.load(ARTIFACTS / "model_24_cat.joblib")
     p = m.predict_proba(te[FEATURES].values)[:, 1]
     y = te.fire.values
     order = np.argsort(-p)

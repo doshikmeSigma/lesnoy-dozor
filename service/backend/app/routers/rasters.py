@@ -12,7 +12,7 @@ def relief_meta(u=Depends(sec.current_user)):
     p = RASTERS / "relief" / "meta.json"
     if not p.exists():
         raise HTTPException(404, "Рельеф не подготовлен: запустите python -m ml.s03_relief")
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 @router.get("/relief/{var}/{key}.png")
 def relief_png(var: str, key: str):
@@ -26,7 +26,7 @@ def climate_meta(u=Depends(sec.current_user)):
     p = CLIMATE / "daily_meta.json"
     if not p.exists():
         raise HTTPException(404, "Суточный климат не подготовлен: запустите python -m ml.s05_climate")
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 @router.get("/climate/{date}/{var}.png")
 def climate_png(date: str, var: str):
@@ -48,7 +48,7 @@ def _refresh_climate():
     except Exception:
         cube = climate.load_cube()
     climate.daily_rasters(cube, n_days=30)
-    (CLIMATE / "refresh.json").write_text(json.dumps({"refreshed_at": dt.datetime.now().isoformat()}))
+    (CLIMATE / "refresh.json").write_text(json.dumps({"refreshed_at": dt.datetime.now().isoformat()}), encoding="utf-8")
 
 @router.post("/climate/refresh")
 def climate_refresh(bg: BackgroundTasks, u=Depends(sec.require_user)):

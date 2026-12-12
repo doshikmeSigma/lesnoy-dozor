@@ -35,7 +35,7 @@ def job(jid: str, u=Depends(sec.current_user)):
     p = WEATHER / "jobs" / f"{jid}.json"
     if not p.exists():
         raise HTTPException(404, "Задание не найдено")
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 @router.get("/latest")
@@ -43,4 +43,4 @@ def latest(u=Depends(sec.current_user)):
     p = WEATHER / "latest.json"
     if not p.exists():
         raise HTTPException(404, "Прогноз погоды ещё не загружен")
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))

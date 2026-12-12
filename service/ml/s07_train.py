@@ -5,27 +5,22 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
+from catboost import CatBoostClassifier
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import (roc_auc_score, average_precision_score, accuracy_score,
                              precision_score, recall_score, f1_score, brier_score_loss,
                              precision_recall_curve)
 from core.config import ARTIFACTS, FEATURES, RISK_LOW, RISK_HIGH
-from ml.model_utils import make_gb
 
 try:
     from sklearn.frozen import FrozenEstimator
 except ImportError:
     FrozenEstimator = None
 
-GRID = [
-    dict(max_iter=400, learning_rate=0.01, max_leaf_nodes=15, min_samples_leaf=40, l2_regularization=1.0),
-    dict(max_iter=400, learning_rate=0.01, max_leaf_nodes=15, min_samples_leaf=80, l2_regularization=1.0),
-    dict(max_iter=600, learning_rate=0.01, max_leaf_nodes=15, min_samples_leaf=40, l2_regularization=1.0),
-    dict(max_iter=400, learning_rate=0.02, max_leaf_nodes=15, min_samples_leaf=40, l2_regularization=1.0),
-    dict(max_iter=400, learning_rate=0.01, max_leaf_nodes=31, min_samples_leaf=40, l2_regularization=1.0),
-]
-PINNED = GRID[0]
-
+PARAMS = dict(iterations=600, learning_rate=0.03, depth=4, l2_leaf_reg=3.0,
+              loss_function="Logloss", bootstrap_type="Bernoulli", subsample=0.8,
+              rsm=0.9, thread_count=4, random_seed=42, verbose=0,
+              allow_writing_files=False)
 
 def metrics(y, p, thr=0.5):
     yh = (p >= thr).astype(int)
@@ -36,7 +31,6 @@ def metrics(y, p, thr=0.5):
             "recall": round(recall_score(y, yh, zero_division=0), 4),
             "f1": round(f1_score(y, yh, zero_division=0), 4),
             "brier": round(brier_score_loss(y, p), 4)}
-
 
 def op_block(y, p):
     prec, rec, thr = precision_recall_curve(y, p)
@@ -66,16 +60,15 @@ def op_block(y, p):
             out[f"alert_rate_recall{int(target * 100)}"] = round(float(np.mean(p >= t)), 4)
     return out
 
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pin", action="store_true")
     ap.add_argument("--refit-full", action="store_true")
     a = ap.parse_args()
     report = {"trained_at": dt.datetime.now().isoformat(timespec="seconds"),
               "features": FEATURES,
               "thresholds": {"low": RISK_LOW, "high": RISK_HIGH},
-              "model_kind": "gb",
+              "model_kind": "cat",
+              "estimator": "CatBoostClassifier",
               "protocol": "B: cv3-isotonic(train+val)" if a.refit_full else "A: train + isotonic(val)",
               "horizons": {}}
     for h, hours in [(1, 24), (2, 48), (3, 72)]:
@@ -96,46 +89,36 @@ def main():
         Xtr, ytr = tr[FEATURES].values, tr.fire.values
         Xva, yva = va[FEATURES].values, va.fire.values
         Xte, yte = te[FEATURES].values, te.fire.values
-        if a.pin:
-            best = dict(PINNED)
-        else:
-            best, best_ap = None, -1.0
-            for cfg in GRID:
-                m = make_gb(dict(random_state=42, early_stopping=False, **cfg))
-                m.fit(Xtr, ytr)
-                ap_ = average_precision_score(yva, m.predict_proba(Xva)[:, 1])
-                if ap_ > best_ap:
-                    best_ap, best = ap_, cfg
         if a.refit_full:
             Xall = np.vstack([Xtr, Xva])
             yall = np.concatenate([ytr, yva])
-            cal = CalibratedClassifierCV(make_gb(dict(random_state=42, early_stopping=False, **best)),
-                                         method="isotonic", cv=3)
+            cal = CalibratedClassifierCV(CatBoostClassifier(**PARAMS), method="isotonic", cv=3)
             cal.fit(Xall, yall)
         else:
-            gb = make_gb(dict(random_state=42, early_stopping=False, **best))
-            gb.fit(Xtr, ytr)
+            cat = CatBoostClassifier(**PARAMS)
+            cat.fit(Xtr, ytr)
             if FrozenEstimator is not None:
-                cal = CalibratedClassifierCV(FrozenEstimator(gb), method="isotonic")
+                cal = CalibratedClassifierCV(FrozenEstimator(cat), method="isotonic")
             else:
-                cal = CalibratedClassifierCV(gb, method="isotonic", cv="prefit")
+                cal = CalibratedClassifierCV(cat, method="isotonic", cv="prefit")
             cal.fit(Xva, yva)
         p = cal.predict_proba(Xte)[:, 1]
         op = op_block(yte, p)
         report["horizons"][str(hours)] = {
             "n_train": len(tr), "n_val": len(va), "n_test": len(te), "split": split,
-            "best_params": best, "gb": metrics(yte, p),
+            "best_params": PARAMS,
+            "cat": metrics(yte, p),
             "decision_threshold": op["thr_f2"],
-            "gb_at_thr": metrics(yte, p, op["thr_f2"]),
+            "cat_at_thr": metrics(yte, p, op["thr_f2"]),
             "op": op}
-        joblib.dump(cal, ARTIFACTS / f"model_{hours}_gb.joblib")
-        g = report["horizons"][str(hours)]["gb"]
+        joblib.dump(cal, ARTIFACTS / f"model_{hours}_cat.joblib")
+        g = report["horizons"][str(hours)]["cat"]
         print(f"{hours} ч: ROC={g['roc_auc']} PR={g['pr_auc']} Brier={g['brier']} "
               f"recall@10%={op['recall_top10']} recall@30%={op['recall_top30']} "
-              f"thr_f2={op['thr_f2']} | {best}")
-    (ARTIFACTS / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+              f"thr_f2={op['thr_f2']}", flush=True)
+    (ARTIFACTS / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=1),
+                                            encoding="utf-8")
     print("Сохранено:", ARTIFACTS / "metrics.json")
-
 
 if __name__ == "__main__":
     t = time.time()

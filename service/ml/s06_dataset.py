@@ -216,7 +216,7 @@ def main():
          "history_cutoff": "strictly < date_base",
          "negative_sampling": "per-horizon: hard 1.5-15 km same-day + random fill with fire-date pool; "
                               "no fire within 1 km inside (base, target]; neg_type tagged"},
-        ensure_ascii=False))
+        ensure_ascii=False), encoding="utf-8")
     print(f"Готово за {time.time() - t0:.0f} с")
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+os.environ["PYTHONUTF8"] = "1"
+
 ROOT = Path(__file__).resolve().parent
 SVC = ROOT / "service"
 VENV = SVC / ".venv"
@@ -22,7 +24,7 @@ import joblib
 from core.config import ARTIFACTS, FEATURES
 missing, broken, mismatch = [], [], []
 for h in (24, 48, 72):
-    p = ARTIFACTS / f"model_{h}_gb.joblib"
+    p = ARTIFACTS / f"model_{h}_cat.joblib"
     if not p.exists():
         missing.append(h)
         continue
@@ -42,7 +44,7 @@ if mp.exists():
     d = json.loads(mp.read_text(encoding="utf-8"))
     info["trained_at"] = d.get("trained_at")
     for h, v in (d.get("horizons") or {}).items():
-        info["roc_auc"][h] = (v.get("gb") or {}).get("roc_auc")
+        info["roc_auc"][h] = (v.get("cat") or {}).get("roc_auc")
 print(json.dumps(info))
 """
 
@@ -65,10 +67,10 @@ def ensure_venv():
         sh([sys.executable, "-m", "venv", VENV])
     stamp = VENV / ".req_hash"
     h = hashlib.sha256(REQ.read_bytes()).hexdigest()
-    if not stamp.exists() or stamp.read_text().strip() != h:
+    if not stamp.exists() or stamp.read_text(encoding="utf-8").strip() != h:
         print("Устанавливаю зависимости…", flush=True)
         sh([py, "-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", REQ])
-        stamp.write_text(h)
+        stamp.write_text(h, encoding="utf-8")
     else:
         print("Зависимости уже установлены.", flush=True)
     return py
@@ -124,7 +126,7 @@ def problems(info):
 def train_models(py):
     print("\nОбучаю модели: датасеты, затем обучение и калибровка (~5–7 мин)…", flush=True)
     sh([py, "-m", "ml.s06_dataset"])
-    sh([py, "-m", "ml.s07_train", "--pin", "--refit-full"])
+    sh([py, "-m", "ml.s07_train"])
 
 
 def ensure_models(py, force, forbid):

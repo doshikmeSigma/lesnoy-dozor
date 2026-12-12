@@ -13,7 +13,7 @@ LC_VARS = ("forest", "grass", "wetland")
 
 def _count(p):
     try:
-        return len(json.loads(p.read_text())["features"])
+        return len(json.loads(p.read_text(encoding="utf-8"))["features"])
     except Exception:
         return -1
 
@@ -54,7 +54,7 @@ def main():
         from ml import s06_dataset
         run("s06 датасеты 24/48/72", s06_dataset.main)
         run("s07 обучение и калибровка",
-            lambda: subprocess.run([sys.executable, "-m", "ml.s07_train", "--pin", "--refit-full"],
+            lambda: subprocess.run([sys.executable, "-m", "ml.s07_train"],
                                    cwd=str(ROOT), check=True))
 
     print("\n=== Итог ===")

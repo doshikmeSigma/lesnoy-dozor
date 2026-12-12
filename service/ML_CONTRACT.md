@@ -4,12 +4,16 @@
 пока соблюдается контракт ниже.
 
 ## 1. Артефакты моделей
-- Путь: `service/ml/artifacts/model_{H}_gb.joblib`, `H ∈ {24, 48, 72}` — отдельная модель на горизонт.
-- Объект: `CalibratedClassifierCV` поверх пайплайна `DropConstant → HistGradientBoostingClassifier`,
-  изотоническая калибровка. Протокол B (по умолчанию): `cv=3` на train+val. Протокол A: `FrozenEstimator`/`cv="prefit"`,
-  калибровка на val. `DropConstant` выбрасывает колонки с <2 уникальных конечных значений (NaN-безопасно),
-  входная размерность при этом сохраняется.
-- Логистическая регрессия удалена; `kind` всегда `gb`.
+- Путь: `service/ml/artifacts/model_{H}_cat.joblib`, `H ∈ {24, 48, 72}` — отдельная модель на горизонт.
+- Объект: `CalibratedClassifierCV` поверх `CatBoostClassifier`
+  (depth=4, iterations=600, learning_rate=0.03, loss_function=Logloss,
+  bootstrap_type=Bernoulli, subsample=0.8, rsm=0.9, l2_leaf_reg=3.0,
+  thread_count=4, random_seed=42, verbose=0, allow_writing_files=False),
+  изотоническая калибровка.
+  Протокол A (по умолчанию): `FrozenEstimator`/`cv="prefit"`, калибровка на val.
+  Протокол B (`--refit-full`): `cv=3` на train+val.
+  NaN и константные признаки CatBoost обрабатывает нативно; `DropConstant` не используется.
+- API-kind и слот артефакта: `cat`. Логистическая регрессия и HistGB удалены из бою.
 - `X`: float32, shape `(n, 35)`, колонки СТРОГО в порядке `FEATURES` из `core/config.py`:
 
 | # | признак | единицы |
@@ -50,21 +54,23 @@
 | 34 | lc_grass_frac_1km | доля трав (WorldCover 30) в 1 км |
 | 35 | lc_wetland_frac_1km | доля болот (WorldCover 90) в 1 км |
 
-Допустимы NaN: бустинг обрабатывает их сам. История считается СТРОГО `< date_base` (leak-safe).
+Допустимы NaN: CatBoost обрабатывает их сам. История считается СТРОГО `< date_base` (leak-safe).
 Топливо — ESA WorldCover 2021 v200 (10 м), агрегировано в доли в радиусе 1 км (`s10_landcover.py`).
 
 ## 2. metrics.json (страница «Методы»)
-Схема: `trained_at`, `features`, `thresholds {low, high}`, `model_kind`, `protocol`,
-`horizons {"24": {n_train, n_val, n_test, split, best_params, gb{...}, decision_threshold, gb_at_thr{...}, op{...}}, ...}`.
-`gb`: roc_auc, pr_auc, accuracy, precision, recall, f1, brier (при пороге 0.5).
+Схема: `trained_at`, `features`, `thresholds {low, high}`, `model_kind="cat"`,
+`estimator="CatBoostClassifier"`, `protocol`,
+`horizons {"24": {n_train, n_val, n_test, split, best_params, cat{...}, decision_threshold, cat_at_thr{...}, op{...}}, ...}`.
+Фактическая модель — CatBoost.
+`cat`: roc_auc, pr_auc, accuracy, precision, recall, f1, brier (при пороге 0.5).
 `op` (recall-first): thr_f1/f2, recall_top5/10/20/30/50, recall_at_prec55, thr_recall80/90/95 + alert_rate.
 `decision_threshold = thr_f2`. Пороги low/high — классы риска на карте.
 Приоритет — recall при бюджете проверок; precision/PR-AUC относительные (case-control 1:1), recall от баланса не зависит.
 
 ## 3. Микросервис прогноза (`forecast_service/app.py`)
 - `HORIZON=24|48|72 uvicorn forecast_service.app:app --port 8001|8002|8003`.
-- `GET /health` → `{horizon, models}`; `POST /predict` body `{model: "gb", features: [[...35 floats...], ...]}` → `{horizon, model, prob}`.
-- Батч ≤ 200 000 строк. При недоступности микросервиса бэкенд грузит локальный joblib.
+- `GET /health` → `{horizon, models}`; `POST /predict` body `{model: "cat", features: [[...35 floats...], ...]}` → `{horizon, model, prob}`.
+- Батч ≤ 200 000 строк. При недоступности микросервиса бэкенд грузит локальный `model_{H}_cat.joblib`.
 - После переобучения перезапустить микросервисы и backend (модели кэшируются в памяти).
 
 ## 4. Датасеты
@@ -76,7 +82,8 @@
 ветер σ=0.2+0.08h); на боевой прогноз шум не влияет.
 
 ## 5. Сплит и калибровка
-train < (max_year − 1), val = max_year − 1, test = max_year. Протокол B: изотоническая cv=3 на train+val.
+train < (max_year − 1), val = max_year − 1, test = max_year. Протокол A: изотоническая на val поверх замороженного CatBoost.
+Протокол B (`--refit-full`): изотоническая cv=3 на train+val.
 Тестовый год не участвует в отборе. Отбор конфигурации — по PR-AUC spatial CV (блоки 100×100 км),
 guardrail — recall_top30 не падает; разница <0.005 PR считается шумом.
 

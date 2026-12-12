@@ -42,7 +42,7 @@ def _power_raw(param, bounds, start, end):
     key = f"{param}_{start}_{end}_{bounds[0]:.2f}_{bounds[1]:.2f}_{bounds[2]:.2f}_{bounds[3]:.2f}"
     p = d / f"{key}.json"
     if p.exists():
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     q = {"latitude-min": bounds[1], "latitude-max": bounds[3],
          "longitude-min": bounds[0], "longitude-max": bounds[2],
          "parameters": param, "community": "RE",
@@ -58,7 +58,7 @@ def _power_raw(param, bounds, start, end):
             continue
         if r.status_code == 200:
             data = r.json()
-            p.write_text(json.dumps(data))
+            p.write_text(json.dumps(data), encoding="utf-8")
             return data
         last = f"HTTP {r.status_code}: {r.text[:300]}"
         if r.status_code in (429, 500, 502, 503, 504):
@@ -371,7 +371,7 @@ def aggregate_rasters(cube, transform, shape, end_date, forecast=None):
 
 
 def forecast_daily_from_weather(cube, district_ids):
-    meta = json.loads((WEATHER / "latest.json").read_text())
+    meta = json.loads((WEATHER / "latest.json").read_text(encoding="utf-8"))
     xy = cube_xy(cube)
     out = {}
     for k, day in enumerate(meta["dates"]):
@@ -410,5 +410,5 @@ def daily_rasters(cube, n_days=30):
             arr = grid.idw(xy, cube[v][i], transform, (h, w))
             grid.write_tif(dd / f"{v}.tif", arr, transform)
     meta = {"dates": [str(d) for d in dates], "vars": CUBE_VARS, "bounds": list(bb), "res": RES_DAILY}
-    (CLIMATE / "daily_meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    (CLIMATE / "daily_meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     return meta

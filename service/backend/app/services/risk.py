@@ -13,7 +13,7 @@ _LOCAL = {}
 def write_job(jid, obj):
     p = RISK / "jobs" / f"{jid}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(obj, ensure_ascii=False))
+    p.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
 
 
 def predict(horizon, kind, X):
@@ -92,7 +92,7 @@ def build_static(f, tr, shape_hw, res, tick=None):
 
 
 def run_risk(jid, horizon, kind, district_ids, res):
-    kind = "gb"
+    kind = "cat"
     job = {"id": jid, "status": "running", "progress": 0, "stage": "Запуск", "horizon": horizon,
            "model": kind, "res": res, "districts": district_ids,
            "created": dt.datetime.now().isoformat()}

@@ -29,10 +29,13 @@ class LoginIn(BaseModel):
 
 
 def _profile(u):
+    s = sec.user_settings(u) if hasattr(sec, "user_settings") else (json.loads(u.settings) if getattr(u, "settings", None) else {})
+    if s.get("model") == "gb":
+        s["model"] = "cat"
     return {"id": u.id, "login": u.login, "full_name": u.full_name, "email": u.email,
             "purpose": u.purpose, "country": u.country, "region": u.region, "city": u.city,
             "organization": u.organization, "is_guest": getattr(u, "is_guest", False),
-            "settings": sec.user_settings(u)}
+            "settings": s}
 
 
 @router.get("/captcha")
@@ -98,9 +101,10 @@ def update_me(body: dict, u=Depends(sec.require_user), db: Session = Depends(get
 @router.put("/settings")
 def update_settings(body: dict, u=Depends(sec.require_user), db: Session = Depends(get_db)):
     s = sec.user_settings(u)
-    if body.get("model") not in (None, "gb"):
-        raise HTTPException(400, "Доступна одна модель: gb (градиентный бустинг)")
-    s["model"] = "gb"
+    if body.get("model") not in (None, "cat"):
+        raise HTTPException(400, "Доступна одна модель: cat (CatBoost)")
+    if body.get("model") == "cat":
+        s["model"] = "cat"
     if body.get("horizon") in (24, 48, 72):
         s["horizon"] = body["horizon"]
     if body.get("export_format") in ("pdf", "jpeg"):

@@ -8,9 +8,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.metrics import roc_auc_score, average_precision_score
 from core.config import ARTIFACTS, FEATURES
 from ml.model_utils import make_gb
-from ml.s07_train import PINNED
 from ml.s08_experiments import block_groups, threshold_metrics
 
+PINNED = dict(max_iter=400, learning_rate=0.01, max_leaf_nodes=15, min_samples_leaf=40, l2_regularization=1.0)
 
 def main():
     df = pd.read_parquet(ARTIFACTS / "dataset_1d.parquet")

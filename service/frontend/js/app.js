@@ -226,7 +226,7 @@ async function runRisk() {
   try {
     const t0 = Date.now();
     const { job } = await api("/api/forecast/run", { method: "POST", body: JSON.stringify({
-      horizon: +$("#horizon").value, model: state.settings.model,
+      horizon: +$("#horizon").value, model: "cat",
       districts: ids(), res: state.settings.risk_res }) });
     jobStatus("Расчёт рисков… 0%");
     const j = await poll(`/api/forecast/jobs/${job}`, 2000,
@@ -242,7 +242,7 @@ async function runRisk() {
         [[b[1], b[0]], [b[3], b[2]]], { pane: "risk", opacity: .8, interactive: false }).addTo(map));
     }
     legend(j.result.legend);
-    toast(`Карта рисков готова (${j.horizon} ч, ${j.model === "gb" ? "бустинг" : "лог. регрессия"})`);
+    toast(`Карта рисков готова (${j.horizon} ч, CatBoost)`);
   } catch (e) { jobStatus(""); toast(e.message, false); }
 }
 function fillPlaceAfter() {

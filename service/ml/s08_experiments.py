@@ -149,7 +149,7 @@ def save(path, a, work_len, test_year, t0, results, done, total, cols):
               "folds": a.folds, "elapsed_sec": round(time.time() - t0),
               "configs_done": done, "configs_total": total,
               "features": cols, "dropped": sorted(set(FEATURES) - set(cols)), "results": results}
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=1))
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return report
 
 
@@ -218,7 +218,7 @@ def main():
         best = report["results"][0]
         report["best_on_test"] = {"kind": best["kind"], "params": best["params"],
                                   "metrics": eval_test(df, best["kind"], best["params"], cols)}
-        path.write_text(json.dumps(report, ensure_ascii=False, indent=1))
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print("\nТоп-5 по PR-AUC:")
     for r in report["results"][:5]:
         print(f"  {r['kind']} ROC={r['roc_auc']} PR={r['pr_auc']} "

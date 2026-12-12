@@ -27,7 +27,7 @@ geo.save_json(FIRES / "points.geojson", {"type": "FeatureCollection", "features"
                                        "day": 15, "area_ha": 10, "district_id": 11},
      "geometry": {"type": "Point", "coordinates": [100.5, 52.5]}} for i, m in enumerate([5, 6, 7, 8])]})
 geo.save_json(FIRES / "burned.geojson", {"type": "FeatureCollection", "features": []})
-(ARTIFACTS / "metrics.json").write_text(json.dumps({"horizons": {"24": {"gb": {"roc_auc": 0.8}}}}))
+(ARTIFACTS / "metrics.json").write_text(json.dumps({"horizons": {"24": {"cat": {"roc_auc": 0.8}}}}), encoding="utf-8")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -66,8 +66,8 @@ def test_register_login_me(client):
 
 def test_settings(client):
     _register(client, "user2")
-    r = client.put("/api/auth/settings", json={"model": "gb", "horizon": 48, "export_format": "jpeg"})
-    assert r.json()["model"] == "gb" and r.json()["horizon"] == 48
+    r = client.put("/api/auth/settings", json={"model": "cat", "horizon": 48, "export_format": "jpeg"})
+    assert r.json()["model"] == "cat" and r.json()["horizon"] == 48
     assert client.put("/api/auth/settings", json={"model": "lr"}).status_code == 400
 
 
@@ -114,4 +114,4 @@ def test_guest_restrictions(client):
 
 def test_methods_metrics(client):
     client.post("/api/auth/guest")
-    assert client.get("/api/info/methods").json()["metrics"]["horizons"]["24"]["gb"]["roc_auc"] == 0.8
+    assert client.get("/api/info/methods").json()["metrics"]["horizons"]["24"]["cat"]["roc_auc"] == 0.8

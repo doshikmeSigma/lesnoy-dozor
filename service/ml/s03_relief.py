@@ -185,7 +185,7 @@ def main(force=False):
             grid.save_png(part, v, d / f"{i}.png")
             meta["vars"][v][str(i)] = {"bounds": [tr.c + dc * RES_RELIEF, tr.f - (dr + hh) * RES_RELIEF,
                                                   tr.c + (dc + ww) * RES_RELIEF, tr.f - dr * RES_RELIEF]}
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False))
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     print("Рельеф готов")
 
 if __name__ == "__main__":

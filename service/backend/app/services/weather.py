@@ -25,7 +25,7 @@ class SourceUnavailable(Exception):
 def _write_status(jid, obj):
     p = WEATHER / "jobs"
     p.mkdir(parents=True, exist_ok=True)
-    (p / f"{jid}.json").write_text(json.dumps(obj, ensure_ascii=False))
+    (p / f"{jid}.json").write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
 
 
 def _set(jid, st, **kw):
@@ -300,7 +300,7 @@ def run_load(jid, source, district_ids):
             grid.write_tif(WEATHER / name, np.stack(bands), tr)
             meta["districts"][str(i)] = {"bounds": list(b), "tif": name}
             _set(jid, st, progress=90 + int(10 * (n + 1) / len(sel)))
-        (WEATHER / "latest.json").write_text(json.dumps(meta, ensure_ascii=False))
+        (WEATHER / "latest.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
         st.update(status="done", progress=100, message="Данные сформированы", meta=meta)
     except SourceUnavailable as e:
         st.update(status="error", detail=str(e),
