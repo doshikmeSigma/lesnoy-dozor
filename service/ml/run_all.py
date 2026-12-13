@@ -73,7 +73,7 @@ def main():
     checks += [(f"топливо {v}", RASTERS / "landcover" / f"{v}.tif") for v in LC_VARS]
     if a.train:
         checks += [("метрики", ARTIFACTS / "metrics.json")]
-        checks += [(f"модель {h} ч", ARTIFACTS / f"model_{h}_gb.joblib") for h in (24, 48, 72)]
+        checks += [(f"модель {h} ч", ARTIFACTS / f"model_{h}_cat.joblib") for h in (24, 48, 72)]
     bad = []
     for name, p in checks:
         ok = p.exists()

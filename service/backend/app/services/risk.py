@@ -83,7 +83,11 @@ def build_static(f, tr, shape_hw, res, tick=None):
         out[key] = grid.resample(src, str_, tr, shape_hw)
     step("landcover", 0.8)
     for key, var in [("lc_forest_frac_1km", "forest"), ("lc_grass_frac_1km", "grass"),
-                     ("lc_wetland_frac_1km", "wetland")]:
+                     ("lc_wetland_frac_1km", "wetland"),
+                     ("lc_forest_frac_3km", "forest_3km"), ("lc_grass_frac_3km", "grass_3km"),
+                     ("lc_wetland_frac_3km", "wetland_3km"),
+                     ("lc_forest_frac_5km", "forest_5km"), ("lc_grass_frac_5km", "grass_5km"),
+                     ("lc_wetland_frac_5km", "wetland_5km")]:
         src, str_ = grid.read_tif(RASTERS / "landcover" / f"{var}.tif")
         out[key] = grid.resample(src, str_, tr, shape_hw)
     step("природная зона", 0.82)

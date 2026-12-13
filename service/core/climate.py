@@ -298,8 +298,43 @@ def _window(cube, end_date, forecast=None):
             W[k] = np.nan_to_num(W[k], nan=0.0)
     return W
 
+ANOM_MAP = {"t7_anom": "t7", "t30_anom": "t30", "p28_anom": "p28", "dry_days_anom": "dry_days"}
+_BASE_AGG = ["dry_days", "p7", "p14", "p21", "p28", "t7", "t14", "t30", "hot_days",
+             "wind_max", "wind_mean", "wind_min"]
+_CLIM_CACHE = None
 
-def aggregates(cube, end_date, forecast=None, horizon_days=0, noise_rng=None):
+def _doy(end_date):
+    d = np.datetime64(str(end_date), "D")
+    return int((d - d.astype("datetime64[Y]")).astype(int)) + 1
+
+def _climatology(cube):
+    global _CLIM_CACHE
+    if _CLIM_CACHE is not None:
+        return _CLIM_CACHE
+    path = CLIMATE / "climatology.npz"
+    if path.exists():
+        with np.load(path, allow_pickle=False) as z:
+            _CLIM_CACHE = {k: z[k] for k in z.files}
+        return _CLIM_CACHE
+    P = cube["tmean"].shape[1]
+    acc = {k: np.zeros((367, P), np.float64) for k in _BASE_AGG}
+    cnt = np.zeros(367, np.float64)
+    for d in cube["dates"]:
+        ds = str(d)
+        if int(ds[:4]) > 2023:
+            continue
+        doy = _doy(ds)
+        agg = aggregates(cube, ds, anom=False)
+        for k in _BASE_AGG:
+            acc[k][doy] += agg[k]
+        cnt[doy] += 1
+    clim = {k: (acc[k] / np.maximum(cnt[:, None], 1.0)).astype(np.float32) for k in _BASE_AGG}
+    CLIMATE.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **clim)
+    _CLIM_CACHE = clim
+    return clim
+
+def aggregates(cube, end_date, forecast=None, horizon_days=0, noise_rng=None, anom=True):
     W = _window(cube, end_date, forecast)
     if noise_rng is not None and horizon_days > 0:
         h = horizon_days
@@ -317,13 +352,19 @@ def aggregates(cube, end_date, forecast=None, horizon_days=0, noise_rng=None):
         streak += active
     wm = np.clip(wmax[-1], 0, None)
     wa = np.clip(wmean[-1], 0, None)
-    return {"dry_days": streak,
-            "p7": precip[-7:].sum(0), "p14": precip[-14:].sum(0),
-            "p21": precip[-21:].sum(0), "p28": precip.sum(0),
-            "t7": tmean[-7:].sum(0), "t14": tmean[-14:].sum(0), "t30": tmean.sum(0),
-            "hot_days": (tmax >= 30).sum(0).astype(np.float32),
-            "wind_max": wm, "wind_mean": wa,
-            "wind_min": np.clip(2 * wa - wm, 0, None)}
+    out = {"dry_days": streak,
+           "p7": precip[-7:].sum(0), "p14": precip[-14:].sum(0),
+           "p21": precip[-21:].sum(0), "p28": precip.sum(0),
+           "t7": tmean[-7:].sum(0), "t14": tmean[-14:].sum(0), "t30": tmean.sum(0),
+           "hot_days": (tmax >= 30).sum(0).astype(np.float32),
+           "wind_max": wm, "wind_mean": wa,
+           "wind_min": np.clip(2 * wa - wm, 0, None)}
+    if anom:
+        clim = _climatology(cube)
+        doy = _doy(end_date)
+        for ak, bk in ANOM_MAP.items():
+            out[ak] = (out[bk] - clim[bk][doy]).astype(np.float32)
+    return out
 
 
 def _interp_weights(lats, lons, xs, ys):

@@ -1,4 +1,5 @@
 import json
+import os
 import time
 import numpy as np
 import pandas as pd
@@ -12,12 +13,11 @@ from ml.s03_relief import sample_relief
 from ml.features_hist import HistIndex, HIST_FEATURES
 
 RNG = np.random.default_rng(42)
+NEG_RATIO = float(os.getenv("LD_NEG_RATIO", "2"))
 
 _BAD_TILES = set()
 
 def sample_relief_safe(lon, lat):
-    """Сэмплирование рельефа по 1°-тайлам с ретраями.
-    Недоступный тайл -> NaN для его точек (бустинг NaN-safe), а не падение всего s06."""
     lon = np.asarray(lon, float); lat = np.asarray(lat, float)
     out = np.full((len(lon), 3), np.nan)
     keys = np.floor(lat).astype(int) * 1000 + np.floor(lon).astype(int)
@@ -121,7 +121,11 @@ def main():
         out["zone"] = np.where(lat > 60, 3, np.where(rel[:, 0] > 1200, 4,
                                np.where(lat < 54.5, 1, 2))).astype(float)
         for key, var in [("lc_forest_frac_1km", "forest"), ("lc_grass_frac_1km", "grass"),
-                         ("lc_wetland_frac_1km", "wetland")]:
+                         ("lc_wetland_frac_1km", "wetland"),
+                         ("lc_forest_frac_3km", "forest_3km"), ("lc_grass_frac_3km", "grass_3km"),
+                         ("lc_wetland_frac_3km", "wetland_3km"),
+                         ("lc_forest_frac_5km", "forest_5km"), ("lc_grass_frac_5km", "grass_5km"),
+                         ("lc_wetland_frac_5km", "wetland_5km")]:
             out[key] = grid.sample_tif(RASTERS / "landcover" / f"{var}.tif", lon, lat)
         return out
 
@@ -131,13 +135,19 @@ def main():
             f["properties"][k] = None if not np.isfinite(v[i]) else round(float(v[i]), 3)
     geo.save_json(FIRES / "points_enriched.geojson", {"type": "FeatureCollection", "features": fires})
 
-    def sample_negatives(h, n_needed):
+    def sample_negatives(h, n_needed, idx=None, pool=None, rng=None):
+        if idx is None:
+            idx = np.arange(len(fires))
+        if pool is None:
+            pool = fdates
+        if rng is None:
+            rng = RNG
         neg_xy, neg_dates, neg_types = [], [], []
-        base_d = fdates_d - np.timedelta64(h, "D")
-        for (x, y), d, base in zip(fxy, fdates, base_d):
+        base_d = fdates_d[idx] - np.timedelta64(h, "D")
+        for (x, y), d, base in zip(fxy[idx], fdates[idx], base_d):
             for _ in range(60):
-                ang = RNG.uniform(0, 2 * np.pi)
-                rad = RNG.uniform(1500, 15000)
+                ang = rng.uniform(0, 2 * np.pi)
+                rad = rng.uniform(1500, 15000)
                 cand = (x + rad * np.cos(ang), y + rad * np.sin(ang))
                 if not region_prep.contains(Point(cand)):
                     continue
@@ -151,14 +161,14 @@ def main():
         tries = 0
         while need > 0 and tries < need * 80:
             tries += 1
-            if len(verts) and RNG.random() < 0.6:
-                v = verts[RNG.integers(len(verts))]
-                cand = (v[0] + RNG.normal(0, 8000), v[1] + RNG.normal(0, 8000))
+            if len(verts) and rng.random() < 0.6:
+                v = verts[rng.integers(len(verts))]
+                cand = (v[0] + rng.normal(0, 8000), v[1] + rng.normal(0, 8000))
             else:
-                cand = (RNG.uniform(b[0], b[2]), RNG.uniform(b[1], b[3]))
+                cand = (rng.uniform(b[0], b[2]), rng.uniform(b[1], b[3]))
             if not region_prep.contains(Point(cand)):
                 continue
-            target = np.datetime64(fdates[RNG.integers(len(fdates))], "D")
+            target = np.datetime64(pool[rng.integers(len(pool))], "D")
             base = target - np.timedelta64(h, "D")
             if fire_in_window(cand, base, target, 1000):
                 continue
@@ -176,10 +186,24 @@ def main():
                            f"есть {cube['dates'][0]}..{cube['dates'][-1]}")
     hist = HistIndex.load()
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    fyears = np.array([int(d[:4]) for d in fdates])
+    vy = int(fyears.max()) - 1
+    tr_idx = np.where(fyears < vy)[0]
+    tr_pool = fdates[tr_idx]
+    n_extra = int(round((NEG_RATIO - 1.0) * len(tr_idx))) if len(tr_idx) else 0
+    rng_extra = np.random.default_rng(123)
+    neg_counts = {}
 
     for h, hours in [(1, 24), (2, 48), (3, 72)]:
         t3 = time.time()
         neg_xy, neg_dates, neg_types = sample_negatives(h, len(fires))
+        if n_extra > 0:
+            ex_xy, ex_dates, ex_types = sample_negatives(h, n_extra, tr_idx, tr_pool, rng_extra)
+            if len(ex_dates):
+                neg_xy = np.vstack([neg_xy, ex_xy])
+                neg_dates = neg_dates + ex_dates
+                neg_types = neg_types + ex_types
+            print(f"  доп. train-негативов: {len(ex_dates)} (train 1:{NEG_RATIO:g}, val/test 1:1)")
         neg_lon, neg_lat = geo.TO_LL.transform(neg_xy[:, 0], neg_xy[:, 1])
         static_neg = compute_static(neg_xy, neg_lon, neg_lat)
         all_lon = np.concatenate([flon, neg_lon])
@@ -207,15 +231,19 @@ def main():
         df = pd.DataFrame(data)[["id", "x", "y", "fire", "date_base", "date_target",
                                  "year", "neg_type"] + FEATURES]
         df.to_parquet(ARTIFACTS / f"dataset_{h}d.parquet", index=False)
+        neg_counts[str(hours)] = len(neg_xy)
         print(f"Датасет {hours} ч: {df.shape}, баланс {df.fire.mean():.2f}, "
               f"негативов {len(neg_xy)}, {time.time() - t3:.0f} с")
 
     (ARTIFACTS / "dataset_meta.json").write_text(json.dumps(
-        {"n_pos": len(fires), "n_neg_per_horizon": len(fires), "features": FEATURES,
+        {"n_pos": len(fires), "n_neg_per_horizon": neg_counts,
+         "neg_ratio_train": NEG_RATIO, "val_test_balance": "1:1", "features": FEATURES,
          "history_features": HIST_FEATURES,
          "history_cutoff": "strictly < date_base",
          "negative_sampling": "per-horizon: hard 1.5-15 km same-day + random fill with fire-date pool; "
-                              "no fire within 1 km inside (base, target]; neg_type tagged"},
+                              "no fire within 1 km inside (base, target]; neg_type tagged; "
+                              f"extra negatives only for train years (<{vy}) up to 1:{NEG_RATIO:g}, "
+                              "val/test stay 1:1"},
         ensure_ascii=False), encoding="utf-8")
     print(f"Готово за {time.time() - t0:.0f} с")
 

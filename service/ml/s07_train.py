@@ -7,11 +7,13 @@ import numpy as np
 import pandas as pd
 from catboost import CatBoostClassifier
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.model_selection import GroupKFold
 from sklearn.metrics import (roc_auc_score, average_precision_score, accuracy_score,
                              precision_score, recall_score, f1_score, fbeta_score,
                              brier_score_loss, precision_recall_curve)
 from core.config import ARTIFACTS, FEATURES, RISK_LOW, RISK_HIGH
 from ml.blend import Blend
+from ml.s08_experiments import block_groups
 
 try:
     from sklearn.frozen import FrozenEstimator
@@ -23,25 +25,60 @@ COMMON = dict(loss_function="Logloss", bootstrap_type="Bernoulli", subsample=0.8
               allow_writing_files=False)
 GRID = [dict(depth=4, learning_rate=0.03, iterations=1500, l2_leaf_reg=3.0),
         dict(depth=5, learning_rate=0.03, iterations=1500, l2_leaf_reg=3.0),
-        dict(depth=6, learning_rate=0.03, iterations=1500, l2_leaf_reg=5.0),
-        dict(depth=7, learning_rate=0.03, iterations=1500, l2_leaf_reg=5.0),
-        dict(depth=4, learning_rate=0.02, iterations=2500, l2_leaf_reg=3.0),
-        dict(depth=6, learning_rate=0.02, iterations=2500, l2_leaf_reg=5.0),
-        dict(depth=8, learning_rate=0.03, iterations=1500, l2_leaf_reg=8.0),
-        dict(depth=6, learning_rate=0.05, iterations=1000, l2_leaf_reg=3.0),
-        dict(depth=5, learning_rate=0.02, iterations=2500, l2_leaf_reg=8.0),
-        dict(depth=6, learning_rate=0.03, iterations=2000, l2_leaf_reg=10.0),
-        dict(depth=4, learning_rate=0.05, iterations=1200, l2_leaf_reg=1.0),
+        dict(depth=6, learning_rate=0.03, iterations=2000, l2_leaf_reg=5.0),
         dict(depth=8, learning_rate=0.02, iterations=2500, l2_leaf_reg=10.0)]
 OD_WAIT = 60
+RECALL_MIN = 0.7
 
-def _pick_diverse(res, k):
-    by_depth = {}
+def _pick_diverse(res, k, key="pr"):
+    res = sorted(res, key=lambda r: -r[key])
+    picked, depths = [], set()
     for r in res:
-        d = r["cfg"]["depth"]
-        if d not in by_depth:
-            by_depth[d] = r
-    return sorted(by_depth.values(), key=lambda r: -r["pr"])[:max(1, k)]
+        if r["cfg"]["depth"] not in depths:
+            picked.append(r)
+            depths.add(r["cfg"]["depth"])
+        if len(picked) >= k:
+            break
+    if len(picked) < k:
+        for r in res:
+            if r not in picked:
+                picked.append(r)
+            if len(picked) >= k:
+                break
+    return picked[:max(1, k)]
+
+def f1_at_recall(y, p, rmin=RECALL_MIN):
+    prec, rec, thr = precision_recall_curve(y, p)
+    prec, rec = prec[:-1], rec[:-1]
+    f1 = 2 * prec * rec / np.maximum(prec + rec, 1e-9)
+    ok = rec >= rmin
+    j = int(np.argmax(np.where(ok, f1, -1))) if ok.any() else int(np.argmax(f1))
+    return float(f1[j]), float(thr[j])
+
+def thr_at_precision(y, p, pmin):
+    prec, rec, thr = precision_recall_curve(y, p)
+    prec, rec = prec[:-1], rec[:-1]
+    ok = prec >= pmin
+    if not ok.any():
+        return float(thr[int(np.argmax(prec))])
+    j = int(np.argmax(np.where(ok, rec, -1)))
+    return float(thr[j])
+
+def robust_thr(y, p, n_boot=200, seed=42):
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    thrs = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, n)
+        yb = y[idx]
+        if yb.sum() == 0 or yb.sum() == n:
+            continue
+        pb = p[idx]
+        prec, rec, thr = precision_recall_curve(yb, pb)
+        prec, rec = prec[:-1], rec[:-1]
+        f1 = 2 * prec * rec / np.maximum(prec + rec, 1e-9)
+        thrs.append(float(thr[int(np.argmax(f1))]))
+    return float(np.median(thrs)) if thrs else op_block(y, p)["thr_f1"]
 
 def metrics(y, p, thr=0.5):
     yh = (p >= thr).astype(int)
@@ -53,7 +90,6 @@ def metrics(y, p, thr=0.5):
             "f1": round(f1_score(y, yh, zero_division=0), 4),
             "f2": round(fbeta_score(y, yh, beta=2, zero_division=0), 4),
             "brier": round(brier_score_loss(y, p), 4)}
-
 
 def op_block(y, p):
     prec, rec, thr = precision_recall_curve(y, p)
@@ -83,25 +119,46 @@ def op_block(y, p):
             out[f"alert_rate_recall{int(target * 100)}"] = round(float(np.mean(p >= t)), 4)
     return out
 
-
 def _search(Xtr, ytr, Xva, yva):
     res = []
-    for cfg in GRID:
-        params = {**COMMON, **cfg}
+    for i, cfg in enumerate(GRID):
+        seed = 42 + i
+        params = {**COMMON, **cfg, "random_seed": seed}
         cat = CatBoostClassifier(**params, eval_metric="PRAUC", od_type="Iter",
                                  od_wait=OD_WAIT, use_best_model=True)
         cat.fit(Xtr, ytr, eval_set=(Xva, yva), verbose=False)
-        pr = float(average_precision_score(yva, cat.predict_proba(Xva)[:, 1]))
+        pv = cat.predict_proba(Xva)[:, 1]
+        pr = float(average_precision_score(yva, pv))
+        score, thr = f1_at_recall(yva, pv)
         bi = int(getattr(cat, "best_iteration_", cfg["iterations"] - 1)) + 1
-        res.append({"pr": pr, "cfg": cfg, "cat": cat, "best_iter": bi})
+        res.append({"pr": pr, "score": score, "thr": thr, "seed": seed,
+                    "cfg": cfg, "cat": cat, "best_iter": bi})
     res.sort(key=lambda r: -r["pr"])
     return res
 
+def _cv_pr(Xw, yw, gw, cfg, seed, iters, folds):
+    oof = np.zeros(len(yw), np.float64)
+    for tr, va in GroupKFold(n_splits=folds).split(Xw, yw, gw):
+        m = CatBoostClassifier(**{**COMMON, **cfg, "random_seed": seed, "iterations": iters})
+        m.fit(Xw[tr], yw[tr], verbose=False)
+        oof[va] = m.predict_proba(Xw[va])[:, 1]
+    return float(average_precision_score(yw, oof))
+
+def _member(r):
+    out = {"cfg": r["cfg"], "seed": r["seed"], "val_pr": round(r["pr"], 4),
+           "val_f1_at_recall": round(r["score"], 4)}
+    if "cv_pr" in r:
+        out["cv_pr"] = round(r["cv_pr"], 4)
+    return out
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--refit-full", action="store_true")
-    ap.add_argument("--topk", type=int, default=3)
+    ap.add_argument("--topk", type=int, default=4)
+    ap.add_argument("--precision", type=float, default=0.0)
+    ap.add_argument("--cv-folds", dest="cv_folds", type=int, default=3)
+    ap.add_argument("--cv-top", dest="cv_top", type=int, default=6)
+    ap.add_argument("--no-cv", dest="no_cv", action="store_true")
     a = ap.parse_args()
     report = {"trained_at": dt.datetime.now().isoformat(timespec="seconds"),
               "features": FEATURES,
@@ -109,7 +166,7 @@ def main():
               "model_kind": "cat",
               "estimator": "CatBoostClassifier ensemble (Blend)" if not a.refit_full else "CatBoostClassifier",
               "protocol": "B: cv3-isotonic(train+val)" if a.refit_full else "A: blend + isotonic(val)",
-              "policy": "f1",
+              "policy": f"prec>={a.precision}" if a.precision > 0 else "f1",
               "horizons": {}}
     for h, hours in [(1, 24), (2, 48), (3, 72)]:
         df = pd.read_parquet(ARTIFACTS / f"dataset_{h}d.parquet")
@@ -132,13 +189,31 @@ def main():
         Xall = np.vstack([Xtr, Xva])
         yall = np.concatenate([ytr, yva])
         res = _search(Xtr, ytr, Xva, yva)
-        top = _pick_diverse(res, a.topk)
+        pool, sel_key = res, "pr"
+        cv_note = "val-year PR-AUC"
+        if not a.no_cv:
+            work = df[df.year < ty]
+            gw = block_groups(work)
+            ng = len(set(gw))
+            if ng >= a.cv_folds and len(work) > 200:
+                Xw, yw = work[FEATURES].values, work.fire.values
+                pool = sorted(res, key=lambda r: -r["pr"])[:max(a.topk, a.cv_top)]
+                print(f"  {hours} ч: spatial CV {a.cv_folds} фолдов, блоков {ng}, конфигов {len(pool)}", flush=True)
+                for r in pool:
+                    r["cv_pr"] = _cv_pr(Xw, yw, gw, r["cfg"], r["seed"], r["best_iter"], a.cv_folds)
+                    print(f"    depth={r['cfg']['depth']} lr={r['cfg']['learning_rate']} "
+                          f"valPR={r['pr']:.4f} cvPR={r['cv_pr']:.4f}", flush=True)
+                sel_key = "cv_pr"
+                cv_note = f"GroupKFold{a.cv_folds} spatial100km OOF PR-AUC (train+val)"
+            else:
+                print(f"  {hours} ч: CV пропуск (блоков {ng} < {a.cv_folds})", flush=True)
+        top = _pick_diverse(pool, a.topk, sel_key)
         if a.refit_full:
             b = top[0]
-            params_final = {**COMMON, **b["cfg"], "iterations": b["best_iter"]}
+            params_final = {**COMMON, **b["cfg"], "random_seed": b["seed"], "iterations": b["best_iter"]}
             cal = CalibratedClassifierCV(CatBoostClassifier(**params_final), method="isotonic", cv=3)
             cal.fit(Xall, yall)
-            members = [{"cfg": b["cfg"], "val_pr": round(b["pr"], 4)}]
+            members = [_member(b)]
         else:
             blend = Blend([r["cat"] for r in top])
             if FrozenEstimator is not None:
@@ -146,14 +221,15 @@ def main():
             else:
                 cal = CalibratedClassifierCV(blend, method="isotonic", cv="prefit")
             cal.fit(Xva, yva)
-            members = [{"cfg": r["cfg"], "val_pr": round(r["pr"], 4)} for r in top]
+            members = [_member(r) for r in top]
         pv = cal.predict_proba(Xva)[:, 1]
-        thr = op_block(yva, pv)["thr_f1"]
+        thr = round(thr_at_precision(yva, pv, a.precision), 4) if a.precision > 0 else round(robust_thr(yva, pv), 4)
         p = cal.predict_proba(Xte)[:, 1]
         op = op_block(yte, p)
         report["horizons"][str(hours)] = {
             "n_train": len(tr), "n_val": len(va), "n_test": len(te), "split": split,
-            "best_params": {**COMMON, **top[0]["cfg"]},
+            "selection": cv_note,
+            "best_params": {**COMMON, **top[0]["cfg"], "random_seed": top[0]["seed"]},
             "best_iteration": top[0]["best_iter"],
             "val_pr_auc": round(top[0]["pr"], 4),
             "ensemble": members,
@@ -169,7 +245,6 @@ def main():
     (ARTIFACTS / "metrics.json").write_text(json.dumps(report, ensure_ascii=False, indent=1),
                                             encoding="utf-8")
     print("Сохранено:", ARTIFACTS / "metrics.json")
-
 
 if __name__ == "__main__":
     t = time.time()

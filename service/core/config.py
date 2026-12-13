@@ -42,11 +42,17 @@ FEATURES = ["month", "zone", "dist_settl", "pop_near", "dist_road", "dist_water"
             "dist_forest", "dist_power", "dist_rail", "elev", "slope", "aspect",
             "dry_days", "p7", "p14", "p21", "p28", "t7", "t14", "t30", "hot_days",
             "wind_max", "wind_mean", "wind_min",
+            "t7_anom", "t30_anom", "p28_anom", "dry_days_anom",
             "prev_fire_dist_km", "fire_n10km_30d", "fire_n10km_365d", "days_since_fire_10km",
             "isdm_prev_dist_km", "isdm_dist_7d", "isdm_n10km_7d", "isdm_n10km_30d",
-            "lc_forest_frac_1km", "lc_grass_frac_1km", "lc_wetland_frac_1km"]
+            "fire_n5km_30d", "fire_n5km_365d", "fire_n20km_30d", "fire_n20km_365d",
+            "isdm_n5km_7d", "isdm_n5km_30d", "isdm_n20km_7d", "isdm_n20km_30d",
+            "lc_forest_frac_1km", "lc_grass_frac_1km", "lc_wetland_frac_1km",
+            "lc_forest_frac_3km", "lc_grass_frac_3km", "lc_wetland_frac_3km",
+            "lc_forest_frac_5km", "lc_grass_frac_5km", "lc_wetland_frac_5km"]
 AGG_KEYS = ["dry_days", "p7", "p14", "p21", "p28", "t7", "t14", "t30", "hot_days",
-            "wind_max", "wind_mean", "wind_min"]
+            "wind_max", "wind_mean", "wind_min",
+            "t7_anom", "t30_anom", "p28_anom", "dry_days_anom"]
 CUBE_VARS = ["tmean", "tmax", "precip", "wind_max", "wind_mean"]
 
 
