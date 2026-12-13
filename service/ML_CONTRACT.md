@@ -5,14 +5,16 @@
 
 ## 1. Артефакты моделей
 - Путь: `service/ml/artifacts/model_{H}_cat.joblib`, `H ∈ {24, 48, 72}` — отдельная модель на горизонт.
-- Объект: `CalibratedClassifierCV` поверх `CatBoostClassifier`
-  (depth=4, iterations=600, learning_rate=0.03, loss_function=Logloss,
-  bootstrap_type=Bernoulli, subsample=0.8, rsm=0.9, l2_leaf_reg=3.0,
-  thread_count=4, random_seed=42, verbose=0, allow_writing_files=False),
-  изотоническая калибровка.
-  Протокол A (по умолчанию): `FrozenEstimator`/`cv="prefit"`, калибровка на val.
-  Протокол B (`--refit-full`): `cv=3` на train+val.
-  NaN и константные признаки CatBoost обрабатывает нативно; `DropConstant` не используется.
+- Объект: `CalibratedClassifierCV` (изотоническая калибровка) поверх:
+  - протокол A (по умолчанию): ансамбль `ml.blend.Blend` из топ-K `CatBoostClassifier` (`--topk`, по умолчанию 3), калибровка на val;
+  - протокол B (`--refit-full`): один `CatBoostClassifier`, `cv=3` на train+val.
+- Базовый `CatBoostClassifier`: `loss_function=Logloss`, `bootstrap_type=Bernoulli`, `subsample=0.8`,
+  `rsm=0.9`, `thread_count=4`, `random_seed=42`, `verbose=0`, `allow_writing_files=False`.
+  Гиперпараметры (depth 4–8, learning_rate 0.02–0.05, iterations до 2500, l2_leaf_reg 1–10)
+  подбираются сеткой на val по PR-AUC с ранней остановкой `eval_metric="PRAUC"`, `od_type="Iter"`,
+  `od_wait=60`, `use_best_model=True`. NaN и константные признаки CatBoost обрабатывает нативно.
+- `Blend` реализует `fit`/`predict`/`predict_proba`/`set_params` (пробрасывает `thread_count` в члены),
+  совместим с `FrozenEstimator` и изотонической калибровкой.
 - API-kind и слот артефакта: `cat`. Логистическая регрессия и HistGB удалены из бою.
 - `X`: float32, shape `(n, 35)`, колонки СТРОГО в порядке `FEATURES` из `core/config.py`:
 
@@ -58,21 +60,24 @@
 Топливо — ESA WorldCover 2021 v200 (10 м), агрегировано в доли в радиусе 1 км (`s10_landcover.py`).
 
 ## 2. metrics.json (страница «Методы»)
-Схема: `trained_at`, `features`, `thresholds {low, high}`, `model_kind="cat"`,
-`estimator="CatBoostClassifier"`, `protocol`,
-`horizons {"24": {n_train, n_val, n_test, split, best_params, cat{...}, decision_threshold, cat_at_thr{...}, op{...}}, ...}`.
-Фактическая модель — CatBoost.
-`cat`: roc_auc, pr_auc, accuracy, precision, recall, f1, brier (при пороге 0.5).
-`op` (recall-first): thr_f1/f2, recall_top5/10/20/30/50, recall_at_prec55, thr_recall80/90/95 + alert_rate.
-`decision_threshold = thr_f2`. Пороги low/high — классы риска на карте.
-Приоритет — recall при бюджете проверок; precision/PR-AUC относительные (case-control 1:1), recall от баланса не зависит.
+Схема: `trained_at`, `features`, `thresholds {low, high}`, `model_kind="cat"`, `estimator`, `protocol`, `policy="f1"`,
+`horizons {"24": {n_train, n_val, n_test, split, best_params, best_iteration, val_pr_auc, ensemble[{cfg,val_pr}], cat{...}, decision_threshold, cat_at_thr{...}, op{...}}, ...}`.
+`cat`: roc_auc, pr_auc, accuracy, precision, recall, f1, f2, brier (при пороге 0.5).
+`cat_at_thr`: те же метрики при рабочем пороге `decision_threshold` — именно они в таблице «Методы»
+(колонки roc_auc, pr_auc, precision, recall, f1, f2, brier; accuracy не выводится).
+`op`: thr_f1/f2, recall_top5/10/20/30/50, recall_at_prec55, thr_recall80/90/95 + alert_rate.
+`decision_threshold = thr_f1` (баланс), выбранный на ВАЛИДАЦИИ (тест не участвует).
+Пороги low/high — классы риска на карте.
+Precision/PR-AUC относительные (case-control 1:1); recall от баланса не зависит.
 
 ## 3. Микросервис прогноза (`forecast_service/app.py`)
 - `HORIZON=24|48|72 uvicorn forecast_service.app:app --port 8001|8002|8003`.
 - `GET /health` → `{horizon, models}`; `POST /predict` body `{model: "cat", features: [[...35 floats...], ...]}` → `{horizon, model, prob}`.
 - `POST /predict_bin?model=cat&n={rows}&p={cols}` — тело `n*p` float32 (little-endian), ответ `prob` float32 (`application/octet-stream`). Батч ≤ 200 000 строк.
-- Карта риска (`run_risk`) считается локальным CatBoost в ОДНОМ процессе с нативной многопоточностью (`thread_count` = число ядер, переопределяется `LD_RISK_WORKERS`); микросервисы — опциональный API и резерв, для локального запуска не обязательны (`--no-micro`).
-- После переобучения перезапустить backend (модель кэшируется в памяти); микросервисы, если подняты, тоже перезапустить.
+- Карта риска (`run_risk`) считается локальной моделью в ОДНОМ процессе с нативной многопоточностью CatBoost
+  (`thread_count` = число ядер, переопределяется `LD_RISK_WORKERS`; `Blend.set_params` пробрасывает его в члены).
+  Микросервисы — опциональный API и резерв, для локального запуска не обязательны (`--no-micro`).
+- После переобучения перезапустить backend (модель кэшируется в памяти); микросервисы, если подняты, тоже.
 
 ## 4. Датасеты
 `ml/artifacts/dataset_{1,2,3}d.parquet`: id, x, y, fire, date_base, date_target, year, neg_type + FEATURES.
@@ -82,15 +87,15 @@
 Климат последних суток окна в обучении — с шумом ошибки прогноза (T σ=1.0+0.6h, осадки lognormal σ=0.4+0.15h,
 ветер σ=0.2+0.08h); на боевой прогноз шум не влияет.
 
-## 5. Сплит и калибровка
-train < (max_year − 1), val = max_year − 1, test = max_year. Протокол A: изотоническая на val поверх замороженного CatBoost.
-Протокол B (`--refit-full`): изотоническая cv=3 на train+val.
-Тестовый год не участвует в отборе. Отбор конфигурации — по PR-AUC spatial CV (блоки 100×100 км),
-guardrail — recall_top30 не падает; разница <0.005 PR считается шумом.
+## 5. Сплит и отбор
+train < (max_year − 1), val = max_year − 1, test = max_year.
+Протокол A: ансамбль топ-K по val PR-AUC + изотоническая на val. Протокол B (`--refit-full`): cv=3 на train+val.
+Тестовый год не участвует в отборе. Рабочий порог F1 — на val.
+`ml/s08_experiments.py` — независимая проверка по spatial CV (блоки 100×100 км); на сервис не влияет.
 
 ## 6. Что синхронизировать при изменении признаков
 `core/config.py::FEATURES`, `backend/app/services/risk.py::run_risk` (сборка X),
-`ml/s06_dataset.py`, `ml/s07_train.py`, `ML_CONTRACT.md`. `forecast_service/app.py` размерностно-агностичен.
+`ml/s06_dataset.py`, `ml/s07_train.py`, `ml/blend.py`, `ML_CONTRACT.md`. `forecast_service/app.py` размерностно-агностичен.
 Кэш статики риска ключуется числом признаков (`{did}_{res}_{len(FEATURES)}.npz`), кэш истории — датой базы
 (`hist/{did}_{res}_{base_date}_{len(FEATURES)}.npz`). Климат на сетке — билинейно (`climate.aggregates_on_grid`),
 как `aggregates_at_points` в обучении. Матрица признаков собирается один раз в памяти, сетки признаков
