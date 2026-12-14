@@ -32,18 +32,18 @@
       <div class="muted">Данные слоёв грузятся только по выбранным районам</div>
     </div>
     <div class="block"><h3>История пожаров</h3>
-      <label class="chk"><input type="checkbox" id="firesChk"> Показать пожары</label>
-      <div class="row"><input type="date" id="fireStart" value="2021-01-01">
-        <input type="date" id="fireEnd" value="2025-12-31"></div>
-      <label class="muted">Исключить месяцы:</label>
-      <select id="exMonths" multiple size="4" style="width:100%">
-        <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
-        <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
-        <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
-        <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
-      </select>
-      <div class="row"><button class="btn" id="firesApply">Применить запрос</button>
-        <button class="btn sec" id="tableBtn">Таблица</button></div>
+    <label class="chk"><input type="checkbox" id="firesChk"> Показать пожары</label>
+    <div class="row"><input type="date" id="fireStart"><button class="btn sec" id="fireStartBtn">Начало</button></div>
+    <div class="row"><input type="date" id="fireEnd"><button class="btn sec" id="fireEndBtn">Конец</button></div>
+    <label class="muted">Исключить месяцы:</label>
+    <select id="exMonths" multiple size="4" style="width:100%">
+    <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
+    <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
+    <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
+    <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
+    </select>
+    <div class="row"><button class="btn" id="firesApply">Применить запрос</button>
+    <button class="btn sec" id="tableBtn">Таблица</button></div>
     </div>
     <div class="block"><h3>Прогноз</h3>
       <label class="muted">Период</label>
@@ -122,5 +122,5 @@
 </div></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="/js/common.js"></script>
-<script src="/js/app.js?v=4"></script>
+<script src="/js/app.js?v=5"></script>
 </body></html>

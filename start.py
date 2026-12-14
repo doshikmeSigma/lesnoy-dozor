@@ -19,59 +19,58 @@ REQ = SVC / "requirements.txt"
 LOGS = SVC / "logs"
 
 MODEL_CHECK = """
-import json
-import joblib
+import json, joblib
 from core.config import ARTIFACTS, FEATURES
+nf = len(FEATURES)
 mp = ARTIFACTS / "metrics.json"
 meta = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
 n_meta = len(meta.get("features") or [])
-missing, broken, mismatch = [], [], []
+def nfeat(m):
+    for obj in (m, getattr(m, "estimator", None)):
+        n = getattr(obj, "n_features_in_", None)
+        if n:
+            return int(n)
+    for c in getattr(m, "calibrated_classifiers_", []):
+        e = getattr(c, "estimator", None)
+        e = getattr(e, "estimator", e)
+        for cat in getattr(e, "models", []) or []:
+            n = getattr(cat, "n_features_in_", None)
+            if n:
+                return int(n)
+            fn = getattr(cat, "feature_names_", None)
+            if fn:
+                return len(fn)
+    return None
+missing, broken, mismatch, diag = [], [], [], {}
 for h in (24, 48, 72):
     p = ARTIFACTS / f"model_{h}_cat.joblib"
     if not p.exists():
-        missing.append(h)
-        continue
+        missing.append(h); continue
     try:
         m = joblib.load(p)
-        n = getattr(m, "n_features_in_", None)
-        if n is None:
-            n = getattr(getattr(m, "estimator", None), "n_features_in_", None)
-        if n is None:
-            ccs = getattr(m, "calibrated_classifiers_", [])
-            if ccs:
-                e = getattr(ccs[0], "estimator", None)
-                e = getattr(e, "estimator", e)
-                models = getattr(e, "models", None)
-                if models:
-                    cat = models[0]
-                    n = getattr(cat, "n_features_in_", None)
-                    if n is None:
-                        fn = getattr(cat, "feature_names_", None)
-                        n = len(fn) if fn else None
-        if n is None:
+        n = nfeat(m)
+        if not n:
             n = n_meta or None
-        if n is None or int(n) != len(FEATURES):
+        diag[h] = {"model": n, "meta": n_meta, "config": nf}
+        if not n or int(n) != nf:
             mismatch.append(h)
-    except Exception:
-        broken.append(h)
-info = {"missing": missing, "broken": broken, "mismatch": mismatch,
-        "features": len(FEATURES), "trained_at": meta.get("trained_at"), "roc_auc": {}}
+    except Exception as ex:
+        broken.append(h); diag[h] = {"error": str(ex)[:120]}
+info = {"missing": missing, "broken": broken, "mismatch": mismatch, "diag": diag,
+        "features": nf, "trained_at": meta.get("trained_at"), "roc_auc": {}}
 for h, v in (meta.get("horizons") or {}).items():
     info["roc_auc"][h] = (v.get("cat") or {}).get("roc_auc")
 print(json.dumps(info))
 """
 
-
 def venv_python():
     return VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-
 
 def sh(args, check=True):
     print(">", " ".join(str(a) for a in args), flush=True)
     r = subprocess.run([str(a) for a in args], cwd=str(SVC))
     if check and r.returncode != 0:
         raise SystemExit(f"Команда завершилась с кодом {r.returncode}")
-
 
 def ensure_venv():
     py = venv_python()
@@ -88,7 +87,6 @@ def ensure_venv():
         print("Зависимости уже установлены.", flush=True)
     return py
 
-
 def free_port(preferred):
     for p in range(preferred, preferred + 40):
         with socket.socket() as s:
@@ -98,7 +96,6 @@ def free_port(preferred):
             except OSError:
                 continue
     raise SystemExit(f"Нет свободного порта рядом с {preferred}")
-
 
 def prepare_data(py, offline):
     if not (SVC / "data" / "geo" / "region.geojson").exists():
@@ -111,7 +108,6 @@ def prepare_data(py, offline):
         args.append("--skip-climate")
     sh(args)
 
-
 def inspect_models(py):
     r = subprocess.run([str(py), "-c", MODEL_CHECK], cwd=str(SVC),
                        capture_output=True, text=True, encoding="utf-8")
@@ -122,7 +118,6 @@ def inspect_models(py):
     except Exception:
         return {"error": (r.stdout or "").strip()[-400:]}
 
-
 def problems(info):
     if "error" in info:
         return [f"проверка моделей не удалась: {info['error']}"]
@@ -132,17 +127,21 @@ def problems(info):
     if info.get("broken"):
         out.append(f"модели не читаются (версия sklearn?) для {info['broken']}")
     if info.get("mismatch"):
-        out.append(f"число признаков не совпадает с FEATURES для {info['mismatch']}")
+        d = info.get("diag") or {}
+        detail = "; ".join(f"{h}: модель={d.get(h, {}).get('model')}, config={info.get('features')}"
+                           for h in info["mismatch"])
+        out.append(f"число признаков не совпадает с FEATURES ({detail})")
     return out
-
 
 def train_models(py):
     print("\nОбучаю модели: датасеты, затем обучение и калибровка (~5–7 мин)…", flush=True)
     sh([py, "-m", "ml.s06_dataset"])
     sh([py, "-m", "ml.s07_train"])
 
-
-def ensure_models(py, force, forbid):
+def ensure_models(py, force, forbid, skip=False):
+    if skip:
+        print("Проверка моделей пропущена (--skip-check) — запускаю сервис как есть.", flush=True)
+        return
     info = inspect_models(py)
     bad = problems(info)
     if force:
@@ -163,7 +162,6 @@ def ensure_models(py, force, forbid):
         raise SystemExit(f"Модели так и не готовы: {'; '.join(bad)}")
     print(f"Модели готовы: обучено {info.get('trained_at')}, признаков {info.get('features')}, "
           f"ROC-AUC по горизонтам {info.get('roc_auc')}", flush=True)
-
 
 def launch(py, port, micro):
     LOGS.mkdir(exist_ok=True)
@@ -190,7 +188,6 @@ def launch(py, port, micro):
     procs.append(pr)
     return procs, bp
 
-
 def wait_health(port, timeout=180):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -202,7 +199,6 @@ def wait_health(port, timeout=180):
             time.sleep(1)
     return False
 
-
 def stop(procs):
     for p in procs:
         if p.poll() is None:
@@ -213,7 +209,6 @@ def stop(procs):
         except Exception:
             p.kill()
 
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8000)
@@ -222,6 +217,7 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--train", action="store_true")
     ap.add_argument("--no-train", action="store_true")
+    ap.add_argument("--skip-check", action="store_true")
     a = ap.parse_args()
     if not REQ.exists():
         raise SystemExit(f"Не найден {REQ}. Запусти скрипт из корня репозитория.")
@@ -229,7 +225,7 @@ def main():
         raise SystemExit("Флаги --train и --no-train взаимоисключающие.")
     py = ensure_venv()
     prepare_data(py, a.offline)
-    ensure_models(py, a.train, a.no_train)
+    ensure_models(py, a.train, a.no_train, a.skip_check)
     procs, bp = launch(py, a.port, not a.no_micro)
     try:
         if not wait_health(bp):
@@ -250,7 +246,6 @@ def main():
         print("\nОстанавливаю процессы…")
     finally:
         stop(procs)
-
 
 if __name__ == "__main__":
     main()

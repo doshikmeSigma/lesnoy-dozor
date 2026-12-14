@@ -55,6 +55,14 @@ def _serve(fc, fmt, save, name, user, db):
         save_user_file(db, user, json.dumps(fc, ensure_ascii=False).encode(), f"{name}.geojson", "export")
     return fc
 
+@router.get("/range")
+def fire_range(u=Depends(sec.current_user)):
+    fc = _load("points")
+    dates = [str(f["properties"].get("date", "")) for f in fc["features"] if f["properties"].get("date")]
+    if not dates:
+        return {"min": "", "max": ""}
+    return {"min": min(dates), "max": max(dates)}
+
 @router.get("/points")
 def points(start: str = "", end: str = "", exclude: str = "", districts: str = "",
            format: str = "geojson", save: int = 0,

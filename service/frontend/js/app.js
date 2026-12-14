@@ -49,6 +49,8 @@ const INTERACTIVE = ["forest", "water-fill", "water-line", "roads", "rail", "pow
                      "settlements", "airports", "burned", "burned-line", "fires"];
 let map;
 
+function fmtDate(s){if(!s)return"";const p=s.split("-");return p[2]+"-"+p[1]+"-"+p[0].slice(2);}
+
 function resLabel(r) {
   let best = RES_LABELS[0];
   for (const c of RES_LABELS) if (Math.abs(c[0] - r) < Math.abs(best[0] - r)) best = c;
@@ -63,7 +65,7 @@ function jobStatus(text) {
   if (!text) { el.classList.add("hidden"); el.textContent = ""; return; }
   el.textContent = text; el.classList.remove("hidden");
 }
-function today() { return new Date().toISOString().slice(0, 10); }
+function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function addDays(s, d) {
   const dt = new Date(s + "T00:00:00Z");
   dt.setUTCDate(dt.getUTCDate() + d);
@@ -153,6 +155,11 @@ async function init() {
   $("#userName").textContent = me.full_name || me.login;
   $("#horizon").value = String(me.settings.horizon);
   $("#baseDate").value = today();
+  try { state.fireRange = await api("/api/fires/range"); } catch (e) { state.fireRange = { min: "2016-01-01", max: today() }; }
+  const mn = state.fireRange.min || "2016-01-01", t = today();
+  const fs = $("#fireStart"), fe = $("#fireEnd"), bd = $("#baseDate");
+  fs.min = mn; fs.max = t; fe.min = mn; fe.max = t; bd.min = mn; bd.max = t;
+  fs.value = mn; fe.value = t;
   map = new maplibregl.Map({
     container: "map",
     style: {
@@ -325,42 +332,38 @@ async function loadWeather() {
     toast(st.status === "done" ? "Данные сформированы" : st.message, st.status === "done");
   } catch (e) { jobStatus(""); toast(e.message, false); }
 }
-async function runRisk() {
+async function runRisk(){
   $("#confirmModal").classList.add("hidden");
-  const hind = $("#hindcast").checked;
-  const base = hind ? ($("#baseDate").value || today()) : today();
-  const h = +$("#horizon").value;
-  try {
-    const t0 = Date.now();
-    const body = { horizon: h, model: "cat", districts: ids(), res: state.settings.risk_res };
-    if (hind) { body.base_date = base; body.hindcast = true; }
-    const { job } = await api("/api/forecast/run", { method: "POST", body: JSON.stringify(body) });
+  const hind=$("#hindcast").checked;
+  const t=today();
+  let base=hind?($("#baseDate").value||t):t;
+  if(base>t)base=t;
+  const h=+$("#horizon").value;
+  try{
+    const t0=Date.now();
+    const body={horizon:h,model:"cat",districts:ids(),res:state.settings.risk_res};
+    if(hind){body.base_date=base;body.hindcast=true;}
+    const {job}=await api("/api/forecast/run",{method:"POST",body:JSON.stringify(body)});
     jobStatus("Расчёт рисков… 0%");
-    const j = await poll(`/api/forecast/jobs/${job}`, 2000,
-      x => jobStatus(`Расчёт рисков… ${x.progress || 0}%${x.stage ? " · " + x.stage : ""} · ${fmtElapsed(Date.now() - t0)}`));
+    const j=await poll(`/api/forecast/jobs/${job}`,2000,x=>jobStatus(`Расчёт рисков… ${x.progress||0}%${x.stage?" · "+x.stage:""} · ${fmtElapsed(Date.now()-t0)}`));
     jobStatus("");
-    if (j.status !== "done") { toast(j.error || "Ошибка расчёта", false); return; }
-    state.risk.forEach(removeImage); state.risk = [];
-    state.placeAfter = ""; $("#placeAfter").value = "";
-    for (const d of j.result.districts) {
-      const id = "risk_" + d.id;
-      addImage(id, `/api/forecast/jobs/${job}/png/${d.id}`, d.bounds, 0.8);
-      state.risk.push(id);
-    }
+    if(j.status!=="done"){toast(j.error||"Ошибка расчёта",false);return;}
+    state.risk.forEach(removeImage);state.risk=[];
+    state.placeAfter="";$("#placeAfter").value="";
+    for(const d of j.result.districts){const id="risk_"+d.id;addImage(id,`/api/forecast/jobs/${job}/png/${d.id}`,d.bounds,0.8);state.risk.push(id);}
     reorder();
     legend(j.result.legend);
-    const target = addDays(base, Math.round(h / 24));
-    $("#forecastInfo").textContent = `Прогноз на ${target} · база ${base} · ${h} ч`;
-    if (hind) {
-      $("#fireStart").value = base;
-      $("#fireEnd").value = target;
-      $("#firesChk").checked = true;
+    const target=addDays(base,Math.round(h/24));
+    $("#forecastInfo").textContent=`Прогноз на ${fmtDate(target)} · база ${fmtDate(base)} · ${h} ч`;
+    if(hind){
+      $("#fireStart").value=base;
+      $("#fireEnd").value=target;
+      [...$("#exMonths").options].forEach(o=>o.selected=false);
+      $("#firesChk").checked=true;
       await applyFires();
-      toast(`Режим проверки: показаны реальные пожары окна ${base}…${target}`);
-    } else {
-      toast(`Карта рисков готова (${h} ч, CatBoost)`);
-    }
-  } catch (e) { jobStatus(""); toast(e.message, false); }
+      toast(`Режим проверки: показаны реальные пожары окна ${fmtDate(base)}…${fmtDate(target)}`);
+    }else{toast(`Карта рисков готова (${h} ч, CatBoost)`);}
+  }catch(e){jobStatus("");toast(e.message,false);}
 }
 function fillPlaceAfter() {
   const active = [...Object.keys(state.vector),
@@ -380,64 +383,40 @@ async function makeReport() {
   } catch (e) { toast(e.message, false); }
 }
 
-function bindUI() {
-  $("#zin").onclick = () => map.zoomIn();
-  $("#zout").onclick = () => map.zoomOut();
-  $("#layersBtn").onclick = () => $("#layersPop").classList.toggle("hidden");
-  let pan = true;
-  $("#panBtn").onclick = () => {
-    pan = !pan;
-    pan ? map.dragPan.enable() : map.dragPan.disable();
-    $("#panBtn").style.background = pan ? "#fff" : "#c8e6c9";
-  };
-  document.querySelectorAll('input[name="base"]').forEach(r => r.onchange = () => {
-    const osm = r.value === "osm";
-    map.setLayoutProperty("osm", "visibility", osm ? "visible" : "none");
-    map.setLayoutProperty("sat", "visibility", osm ? "none" : "visible");
-  });
-  document.querySelectorAll("input[data-layer]").forEach(ch => ch.onchange = () => reloadVector(ch.dataset.layer));
-  document.querySelectorAll('input[name="relief"]').forEach(r => r.onchange = () => showRelief(r.value));
-  $("#regionChk").onchange = showRegion;
-  $("#firesApply").onclick = applyFires;
-  $("#firesChk").onchange = applyFires;
-  $("#tableBtn").onclick = showTable;
-  $("#drawerClose").onclick = () => $("#drawer").classList.add("hidden");
-  $("#csvBtn").onclick = () => { window.open(`/api/fires/points?${firesQuery()}&format=csv&save=1`); };
-  $("#wxLoad").onclick = loadWeather;
-  $("#riskBtn").onclick = () => {
-    const r = +state.settings.risk_res;
-    const n = ids().length || state.districts.length;
-    $("#confirmText").textContent = `Карта ${resLabel(r)}/пиксель · районов: ${n}. Расчёт может потребовать времени.`;
-    $("#confirmHint").textContent = (r <= 0.001 && n > 1)
-      ? "100 м для нескольких районов — очень тяжёлый расчёт. Рекомендуется 500 м — 1 км в настройках."
-      : "";
-    $("#confirmModal").classList.remove("hidden");
-  };
-  $("#confirmYes").onclick = runRisk;
-  $("#confirmNo").onclick = () => $("#confirmModal").classList.add("hidden");
-  $("#placeAfter").onchange = () => {
-    state.placeAfter = $("#placeAfter").value;
-    reorder();
-    toast(state.placeAfter ? `Карта рисков размещена под слоем «${LAYER_RU[state.placeAfter] || state.placeAfter}»` : "Карта рисков размещена под всеми слоями");
-  };
-  $("#reportBtn").onclick = makeReport;
-  $("#settingsBtn").onclick = () => {
-    $("#setModel").value = state.settings.model;
-    $("#setHorizon").value = String(state.settings.horizon);
-    $("#setFormat").value = state.settings.export_format;
-    $("#setRes").value = String(state.settings.risk_res);
-    $("#settingsModal").classList.remove("hidden");
-  };
-  $("#setClose").onclick = () => $("#settingsModal").classList.add("hidden");
-  $("#setSave").onclick = async () => {
-    try {
-      state.settings = await api("/api/auth/settings", { method: "PUT", body: JSON.stringify({
-        model: $("#setModel").value, horizon: +$("#setHorizon").value,
-        export_format: $("#setFormat").value, risk_res: +$("#setRes").value }) });
-      $("#horizon").value = String(state.settings.horizon);
-      $("#settingsModal").classList.add("hidden");
-      toast("Настройки сохранены");
-    } catch (e) { toast(e.message, false); }
-  };
+function bindUI(){
+  const bd=$("#baseDate"),hc=$("#hindcast"),fs=$("#fireStart"),fe=$("#fireEnd");
+  const mn=()=>(state.fireRange&&state.fireRange.min)||"2016-01-01";
+  const clampFire=()=>{const t=today(),m=mn();if(fs.value){if(fs.value<m)fs.value=m;if(fs.value>t)fs.value=t;}if(fe.value){if(fe.value<m)fe.value=m;if(fe.value>t)fe.value=t;}};
+  const syncDate=()=>{const t=today(),m=mn();bd.max=t;bd.min=m;if(!hc.checked){bd.value=t;bd.disabled=true;fs.value=m;fe.value=t;clampFire();if($("#firesChk").checked)applyFires();}else{bd.disabled=false;if(!bd.value||bd.value>t)bd.value=t;if(bd.value<m)bd.value=m;}};
+  hc.onchange=syncDate;
+  bd.onchange=()=>{const t=today(),m=mn();if(bd.value>t)bd.value=t;if(bd.value<m)bd.value=m;};
+  fs.onchange=clampFire;
+  fe.onchange=clampFire;
+  $("#fireStartBtn").onclick=()=>{fs.value=mn();};
+  $("#fireEndBtn").onclick=()=>{fe.value=today();};
+  syncDate();
+  $("#zin").onclick=()=>map.zoomIn();
+  $("#zout").onclick=()=>map.zoomOut();
+  $("#layersBtn").onclick=()=>$("#layersPop").classList.toggle("hidden");
+  let pan=true;
+  $("#panBtn").onclick=()=>{pan=!pan;pan?map.dragPan.enable():map.dragPan.disable();$("#panBtn").style.background=pan?"#fff":"#c8e6c9";};
+  document.querySelectorAll('input[name="base"]').forEach(r=>r.onchange=()=>{const osm=r.value==="osm";map.setLayoutProperty("osm","visibility",osm?"visible":"none");map.setLayoutProperty("sat","visibility",osm?"none":"visible");});
+  document.querySelectorAll("input[data-layer]").forEach(ch=>ch.onchange=()=>reloadVector(ch.dataset.layer));
+  document.querySelectorAll('input[name="relief"]').forEach(r=>r.onchange=()=>showRelief(r.value));
+  $("#regionChk").onchange=showRegion;
+  $("#firesApply").onclick=applyFires;
+  $("#firesChk").onchange=applyFires;
+  $("#tableBtn").onclick=showTable;
+  $("#drawerClose").onclick=()=>$("#drawer").classList.add("hidden");
+  $("#csvBtn").onclick=()=>{window.open(`/api/fires/points?${firesQuery()}&format=csv&save=1`);};
+  $("#wxLoad").onclick=loadWeather;
+  $("#riskBtn").onclick=()=>{const r=+state.settings.risk_res;const n=ids().length||state.districts.length;$("#confirmText").textContent=`Карта ${resLabel(r)}/пиксель · районов: ${n}. Расчёт может потребовать времени.`;$("#confirmHint").textContent=(r<=0.001&&n>1)?"100 м для нескольких районов — очень тяжёлый расчёт. Рекомендуется 500 м — 1 км в настройках.":"";$("#confirmModal").classList.remove("hidden");};
+  $("#confirmYes").onclick=runRisk;
+  $("#confirmNo").onclick=()=>$("#confirmModal").classList.add("hidden");
+  $("#placeAfter").onchange=()=>{state.placeAfter=$("#placeAfter").value;reorder();toast(state.placeAfter?`Карта рисков размещена под слоем «${LAYER_RU[state.placeAfter]||state.placeAfter}»`:"Карта рисков размещена под всеми слоями");};
+  $("#reportBtn").onclick=makeReport;
+  $("#settingsBtn").onclick=()=>{$("#setModel").value=state.settings.model;$("#setHorizon").value=String(state.settings.horizon);$("#setFormat").value=state.settings.export_format;$("#setRes").value=String(state.settings.risk_res);$("#settingsModal").classList.remove("hidden");};
+  $("#setClose").onclick=()=>$("#settingsModal").classList.add("hidden");
+  $("#setSave").onclick=async()=>{try{state.settings=await api("/api/auth/settings",{method:"PUT",body:JSON.stringify({model:$("#setModel").value,horizon:+$("#setHorizon").value,export_format:$("#setFormat").value,risk_res:+$("#setRes").value})});$("#horizon").value=String(state.settings.horizon);$("#settingsModal").classList.add("hidden");toast("Настройки сохранены");}catch(e){toast(e.message,false);}};
 }
 init();

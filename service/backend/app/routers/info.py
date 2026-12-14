@@ -1,11 +1,10 @@
 import json
 from fastapi import APIRouter, Depends
-from core.config import ARTIFACTS, FIRES, CLIMATE, GEO
+from core.config import ARTIFACTS, FIRES, CLIMATE, GEO, FEATURES
 from core import geo
 from backend.app import security as sec
 
 router = APIRouter(prefix="/info", tags=["info"])
-
 
 @router.get("/data")
 def data_info(u=Depends(sec.current_user)):
@@ -31,15 +30,14 @@ def data_info(u=Depends(sec.current_user)):
         "stats": {"fires": len(fires), "districts": len(districts), "climate": cube_meta},
     }
 
-
 @router.get("/methods")
 def methods_info(u=Depends(sec.current_user)):
     metrics = json.loads((ARTIFACTS / "metrics.json").read_text(encoding="utf-8")) if (ARTIFACTS / "metrics.json").exists() else None
     return {
         "description": [
-            "Градиентный бустинг CatBoost (CatBoostClassifier) обучен раздельно на горизонты 24, 48 и 72 часа; 53 признака.",
-            "Признаки: расстояния до НП/дорог/воды/ЛЭП/ж/д/кромки леса, рельеф, природная зона, климатические агрегаты 7/14/21/28/30 суток и аномалии, история пожаров 1-ЛО и ИСДМ в радиусах 5/10/20 км (строго до date_base), доли топлива ESA WorldCover в радиусах 1/3/5 км.",
-            "Негативы пересэмплируются под каждый горизонт: жёсткие точки в 1.5–15 км от пожара в тот же день плюс случайное заполнение; внутри окна (база, цель] нет пожара в радиусе 1 км; баланс 1:1; типы негативов помечены.",
+            f"Градиентный бустинг CatBoost (CatBoostClassifier) обучен раздельно на горизонты 24, 48 и 72 часа; {len(FEATURES)} признаков.",
+            "Признаки: расстояния до НП/дорог/воды/ЛЭП/ж/д/кромки леса, рельеф, природная зона, климатические агрегаты 7/14/21/28/30 суток и аномалии, история пожаров 1-ЛО и ИСДМ в радиусах 5/10/20 км (строго до date_base), доли топлива ESA WorldCover в радиусах 1/3/5 км, календарь (сезонность doy_sin/cos, выходные/праздники, флаг зимы).",
+            "Негативы пересэмплируются под каждый горизонт: жёсткие точки в 1.5–15 км от пожара в тот же день плюс случайное заполнение; принудительные зимние негативы у дорог/НП для подавления зимних ложных срабатываний; внутри окна (база, цель] нет пожара в радиусе 1 км; баланс 1:1; типы негативов помечены.",
             "Изотоническая калибровка; протокол A — на val поверх замороженного ансамбля топ-конфигов (Blend). Тестовый год не участвует в отборе. Отбор конфигурации — по PR-AUC spatial CV (блоки 100×100 км, 3 фолдов), сетка из 4 конфигураций.",
             "Рабочий порог максимизирует F1 и выбирается на валидации (тест не участвует). Таблицы метрик разделены на train / validation / test.",
             "Вероятности — относительный риск (case-control 1:1), не реальная распространённость. Precision и PR-AUC относительные; recall от баланса не зависит.",

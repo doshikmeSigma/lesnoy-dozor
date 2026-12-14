@@ -15,10 +15,9 @@ from ml.s03_relief import sample_relief
 from ml.features_hist import HistIndex, HIST_FEATURES
 
 RNG = np.random.default_rng(42)
-NEG_RATIO = float(os.getenv("LD_NEG_RATIO", "2"))
 NEG_BUFFER = 500.0
 NEG_SPACING = 1000.0
-
+WINTER_FRAC = float(os.getenv("LD_WINTER_FRAC", "0.5"))
 _BAD_TILES = set()
 
 def sample_relief_safe(lon, lat):
@@ -91,7 +90,6 @@ def main():
         xy, dd = fxy[m], fdates_d[m]
         o = np.argsort(dd)
         year_data[int(yy)] = (cKDTree(xy) if len(xy) else None, dd[o], xy[o])
-
     order = np.argsort(fdates_d)
     sorted_dates = fdates_d[order]
     sorted_xy = fxy[order]
@@ -122,7 +120,6 @@ def main():
     pops = np.array([f["properties"].get("population", 100) for f in settl_feats], float)
     radii = np.array([f["properties"].get("radius_km", 0.3) * 1000 for f in settl_feats], float)
     print(f"Слои загружены за {time.time() - t0:.0f} с")
-
     b = region_local.bounds
     verts = []
     for n in ("roads", "water", "settlements"):
@@ -161,12 +158,21 @@ def main():
 
     d0, d1 = fdates_d.min(), fdates_d.max()
     ndays = int((d1 - d0).astype(int)) + 1
+    all_days = d0 + np.arange(ndays).astype("timedelta64[D]")
+    mm = all_days.astype("datetime64[M]").astype(int) % 12 + 1
+    winter_mask = np.isin(mm, [1, 2, 3, 11, 12])
+    winter_days = all_days[winter_mask]
+    nonwinter_days = all_days[~winter_mask]
 
-    def sample_negatives(h, n_needed, idx=None, rng=None):
+    def sample_negatives(h, n_needed, idx=None, rng=None, mode="hard", wpool=None, nwpool=None):
         if idx is None:
             idx = np.arange(len(fires))
         if rng is None:
             rng = RNG
+        if wpool is None:
+            wpool = winter_days
+        if nwpool is None:
+            nwpool = nonwinter_days
         neg_xy, neg_dates, neg_types = [], [], []
         acc_tree = None
         base_d = fdates_d[idx] - np.timedelta64(h, "D")
@@ -192,28 +198,41 @@ def main():
                 return False
             return True
 
-        for (x, y), d, base in zip(fxy[idx], fdates[idx], base_d):
-            target = np.datetime64(d, "D")
-            for _ in range(80):
-                ang = rng.uniform(0, 2 * np.pi)
-                rad = rng.uniform(1500, 15000)
-                cand = (x + rad * np.cos(ang), y + rad * np.sin(ang))
-                if ok(cand, base, target):
-                    accept(cand, target, "hard")
-                    break
+        if mode == "hard":
+            for (x, y), d, base in zip(fxy[idx], fdates[idx], base_d):
+                target = np.datetime64(d, "D")
+                for _ in range(80):
+                    ang = rng.uniform(0, 2 * np.pi)
+                    rad = rng.uniform(1500, 15000)
+                    cand = (x + rad * np.cos(ang), y + rad * np.sin(ang))
+                    if ok(cand, base, target):
+                        accept(cand, target, "hard")
+                        break
         need = n_needed - len(neg_xy)
         tries = 0
         while need > 0 and tries < need * 120:
             tries += 1
-            if len(verts) and rng.random() < 0.6:
+            winter = len(wpool) and rng.random() < WINTER_FRAC
+            if winter and len(verts):
+                v = verts[rng.integers(len(verts))]
+                cand = (v[0] + rng.normal(0, 8000), v[1] + rng.normal(0, 8000))
+            elif len(verts) and rng.random() < 0.6:
                 v = verts[rng.integers(len(verts))]
                 cand = (v[0] + rng.normal(0, 8000), v[1] + rng.normal(0, 8000))
             else:
                 cand = (rng.uniform(b[0], b[2]), rng.uniform(b[1], b[3]))
-            target = d0 + np.timedelta64(int(rng.integers(0, ndays)), "D")
+            if winter:
+                target = wpool[int(rng.integers(len(wpool)))]
+                typ = "winter"
+            elif len(nwpool):
+                target = nwpool[int(rng.integers(len(nwpool)))]
+                typ = "rand"
+            else:
+                target = d0 + np.timedelta64(int(rng.integers(0, ndays)), "D")
+                typ = "rand"
             base = target - np.timedelta64(h, "D")
             if ok(cand, base, target):
-                accept(cand, target, "rand")
+                accept(cand, target, typ)
                 need -= 1
         return np.array(neg_xy), neg_dates, neg_types
 
@@ -228,20 +247,23 @@ def main():
     fyears = np.array([int(d[:4]) for d in fdates])
     vy = int(fyears.max()) - 1
     tr_idx = np.where(fyears < vy)[0]
-    n_extra = int(round((NEG_RATIO - 1.0) * len(tr_idx))) if len(tr_idx) else 0
+    n_extra = len(tr_idx)
     rng_extra = np.random.default_rng(123)
+    yy_all = all_days.astype("datetime64[Y]").astype(int) + 1970
+    train_day_mask = yy_all < vy
+    train_winter = all_days[winter_mask & train_day_mask]
+    train_nonwinter = all_days[~winter_mask & train_day_mask]
     neg_counts = {}
-
     for h, hours in [(1, 24), (2, 48), (3, 72)]:
         t3 = time.time()
-        neg_xy, neg_dates, neg_types = sample_negatives(h, len(fires))
-        if n_extra > 0:
-            ex_xy, ex_dates, ex_types = sample_negatives(h, n_extra, tr_idx, rng_extra)
-            if len(ex_dates):
-                neg_xy = np.vstack([neg_xy, ex_xy])
-                neg_dates = neg_dates + ex_dates
-                neg_types = neg_types + ex_types
-            print(f"  доп. train-негативов: {len(ex_dates)} (train 1:{NEG_RATIO:g}, val/test 1:1)")
+        neg_xy, neg_dates, neg_types = sample_negatives(h, len(fires), mode="hard")
+        ex_xy, ex_dates, ex_types = sample_negatives(h, n_extra, tr_idx, rng_extra,
+                                                     mode="rand", wpool=train_winter, nwpool=train_nonwinter)
+        if len(ex_dates):
+            neg_xy = np.vstack([neg_xy, ex_xy])
+            neg_dates = neg_dates + ex_dates
+            neg_types = neg_types + ex_types
+        print(f"  доп. train-негативов (rand/winter): {len(ex_dates)}; всего негативов {len(neg_xy)}")
         neg_lon, neg_lat = geo.TO_LL.transform(neg_xy[:, 0], neg_xy[:, 1])
         static_neg = compute_static(neg_xy, neg_lon, neg_lat)
         all_lon = np.concatenate([flon, neg_lon])
@@ -279,16 +301,16 @@ def main():
         neg_counts[str(hours)] = len(neg_xy)
         print(f"Датасет {hours} ч: {df.shape}, баланс {df.fire.mean():.2f}, "
               f"негативов {len(neg_xy)}, {time.time() - t3:.0f} с")
-
+        print(df.neg_type.value_counts().to_string())
     (ARTIFACTS / "dataset_meta.json").write_text(json.dumps(
         {"n_pos": len(fires), "n_neg_per_horizon": neg_counts,
-         "neg_ratio_train": NEG_RATIO, "val_test_balance": "1:1", "features": FEATURES,
+         "val_test_balance": "1:1 hard", "features": FEATURES,
          "history_features": HIST_FEATURES, "calendar_features": CAL_FEATURES,
          "history_cutoff": "strictly < date_base",
-         "negative_sampling": "hard 1.5-15 km same-day + random fill; dates randomized uniform over full range; "
+         "negative_sampling": "val/test: hard 1.5-15 km same-day for EVERY fire (1:1, honest); "
+                              f"train: hard + extra random/winter (LD_WINTER_FRAC={WINTER_FRAC:g}, winter near roads/settlements, train years only); "
                               "never-burned check (this+prev year, 500 m buffer); no fire within 1 km in (base,target]; "
-                              "negatives >=1 km from fires and from each other; extra train negatives up to 1:NEG_RATIO; "
-                              "val/test 1:1; winter negatives included for seasonality"},
+                              "negatives >=1 km from fires and from each other"},
         ensure_ascii=False), encoding="utf-8")
     print(f"Готово за {time.time() - t0:.0f} с")
 

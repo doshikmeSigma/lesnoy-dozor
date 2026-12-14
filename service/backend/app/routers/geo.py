@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Depends
-from core.config import GEO
+from core.config import GEO, LAYERS
 from core import geo
 from backend.app import security as sec
 
@@ -30,8 +30,7 @@ def district(did: int, u=Depends(sec.current_user)):
 def layer(name: str, districts: str = "", u=Depends(sec.current_user)):
     if name not in LAYER_NAMES:
         raise HTTPException(404, "Неизвестный слой")
-    ids = [int(x) for x in districts.split(",") if x.strip()]
-    fc = geo.load_layer(name, ids or None)
-    if not fc["features"]:
+    if not (LAYERS / name / "all.geojson").exists():
         raise HTTPException(404, f"Слой {name} не подготовлен: запустите python -m ml.s02_osm")
-    return fc
+    ids = [int(x) for x in districts.split(",") if x.strip()]
+    return geo.load_layer(name, ids or None)

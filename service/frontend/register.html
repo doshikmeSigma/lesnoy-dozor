@@ -11,58 +11,58 @@ body{display:flex;flex-direction:column;min-height:100vh}
 </style></head>
 <body>
 <div class="card">
-  <h2>Регистрация пользователя</h2>
-  <div class="form">
-    <label>Ф.И.О.</label><input id="full_name">
-    <label>Почта</label><input id="email" type="email">
-    <label>Цель использования</label>
-    <select id="purpose"><option>Мониторинг пожаров</option><option>Прогнозирование рисков</option>
-      <option>Научные исследования</option><option>Образование</option><option>Иное</option></select>
-    <label>Страна</label>
-    <select id="country"><option>Россия</option><option>Казахстан</option><option>Беларусь</option><option>Другая</option></select>
-    <label>Регион</label><select id="region"><option>Иркутская область</option></select>
-    <label>Район / город</label><input id="city" placeholder="например, Иркутск">
-    <label>Организация</label><input id="organization">
-    <label>Логин</label><input id="login" autocomplete="username">
-    <label>Пароль (от 6 символов)</label><input id="password" type="password" autocomplete="new-password">
-    <label>Подтверждение каптчи</label>
-    <div class="row"><img id="capImg" alt="каптча" style="height:60px">
-      <button class="btn sec" id="capRefresh" type="button">↻</button></div>
-    <input id="captcha_text" placeholder="символы с картинки">
-    <div class="row"><button class="btn" id="regBtn" type="button">Зарегистрироваться</button>
-      <a href="/index.html">Назад</a></div>
-  </div>
+<h2>Регистрация пользователя</h2>
+<div class="form">
+<label>Ф.И.О.</label><input id="full_name">
+<label>Почта</label><input id="email" type="email">
+<label>Цель использования</label>
+<select id="purpose"><option>Мониторинг пожаров</option><option>Прогнозирование рисков</option>
+<option>Научные исследования</option><option>Образование</option><option>Иное</option></select>
+<label>Страна</label>
+<select id="country"><option>Россия</option><option>Казахстан</option><option>Беларусь</option><option>Другая</option></select>
+<label>Регион</label><select id="region"><option>Иркутская область</option></select>
+<label>Район / город</label><input id="city" placeholder="например, Иркутск">
+<label>Организация</label><input id="organization">
+<label>Логин</label><input id="login" autocomplete="username">
+<label>Пароль (от 6 символов)</label><input id="password" type="password" autocomplete="new-password">
+<label>Подтверждение каптчи</label>
+<div class="row"><img id="capImg" alt="каптча" style="height:60px">
+<button class="btn sec" id="capRefresh" type="button">↻</button></div>
+<input id="captcha_text" placeholder="символы с картинки">
+<div class="row"><button class="btn" id="regBtn" type="button">Зарегистрироваться</button>
+<a href="/index.html">Назад</a></div>
+</div>
 </div>
 <footer class="site-footer">
-  <div>© Алтайский государственный университет · <a href="https://asu.ru" target="_blank" rel="noopener">АлтГУ</a> · <a href="https://imit.asu.ru" target="_blank" rel="noopener">ИМИТ АлтГУ</a></div>
-  <div class="sub">Лесной дозор — веб-сервис оценки и прогноза пожароопасности</div>
+<div>© Алтайский государственный университет · <a href="https://asu.ru" target="_blank" rel="noopener">АлтГУ</a> · <a href="https://www.math.asu.ru/" target="_blank" rel="noopener">ИМИТ</a></div>
+<div class="sub">Лесной дозор — веб-сервис оценки и прогноза пожароопасности</div>
 </footer>
 <script>
 function authToast(msg){
-  document.querySelectorAll(".auth-toast").forEach(t => t.remove());
-  const t = document.createElement("div");
-  t.className = "auth-toast"; t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 3500);
+document.querySelectorAll(".auth-toast").forEach(t=>t.remove());
+const t=document.createElement("div");
+t.className="auth-toast";t.textContent=msg;
+document.body.appendChild(t);
+setTimeout(()=>t.remove(),3500);
 }
-let capId = null;
-async function loadCaptcha() {
-  const r = await fetch("/api/auth/captcha"); const c = await r.json();
-  capId = c.id; document.getElementById("capImg").src = c.image;
+let capId=null;
+async function loadCaptcha(){
+const r=await fetch("/api/auth/captcha");const c=await r.json();
+capId=c.id;document.getElementById("capImg").src=c.image;
 }
-document.getElementById("capRefresh").onclick = loadCaptcha;
+document.getElementById("capRefresh").onclick=loadCaptcha;
 loadCaptcha();
-document.getElementById("regBtn").onclick = async () => {
-  const v = id => document.getElementById(id).value;
-  try {
-    const r = await fetch("/api/auth/register", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({full_name: v("full_name"), email: v("email"), purpose: v("purpose"),
-        country: v("country"), region: v("region"), city: v("city"), organization: v("organization"),
-        login: v("login"), password: v("password"), captcha_id: capId, captcha_text: v("captcha_text")})});
-    let j = null; try { j = await r.json(); } catch(e) {}
-    if (!r.ok) throw new Error((j && (j.detail || j.message)) || ("Ошибка " + r.status));
-    location.href = "/app.html";
-  } catch (e) { authToast(e.message); loadCaptcha(); }
+document.getElementById("regBtn").onclick=async()=>{
+const v=id=>document.getElementById(id).value;
+try{
+const r=await fetch("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},
+body: JSON.stringify({full_name: v("full_name"),email: v("email"),purpose: v("purpose"),
+country: v("country"),region: v("region"),city: v("city"),organization: v("organization"),
+login: v("login"),password: v("password"),captcha_id: capId,captcha_text: v("captcha_text")})});
+let j=null;try{j=await r.json();}catch(e){}
+if(!r.ok)throw new Error((j&&(j.detail||j.message))||("Ошибка "+r.status));
+location.href="/app.html";
+}catch(e){authToast(e.message);loadCaptcha();}
 };
 </script>
 </body></html>
