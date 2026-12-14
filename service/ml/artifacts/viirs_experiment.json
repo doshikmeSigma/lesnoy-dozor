@@ -1,0 +1,517 @@
+{
+ "started_at": "2026-12-14T04:38:17",
+ "viirs_features": [
+  "viirs_prev_dist_km",
+  "viirs_dist_7d",
+  "viirs_dist_30d",
+  "viirs_n10km_7d",
+  "viirs_n10km_30d",
+  "viirs_n5km_7d",
+  "viirs_frp10km_30d",
+  "viirs_days_since_10km"
+ ],
+ "history_cutoff": "строго < date_base",
+ "horizons": {
+  "24": {
+   "base": {
+    "metrics": {
+     "roc_auc": 0.731,
+     "pr_auc": 0.7175,
+     "thr": 0.3758,
+     "precision": 0.5696,
+     "recall": 0.907,
+     "f1": 0.6998,
+     "f2": 0.8109
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7588,
+      "cv_pr": 0.6841
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7604,
+      "cv_pr": 0.6829
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7608,
+      "cv_pr": 0.6828
+     },
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7612,
+      "cv_pr": 0.6823
+     }
+    ]
+   },
+   "viirs": {
+    "metrics": {
+     "roc_auc": 0.7325,
+     "pr_auc": 0.7197,
+     "thr": 0.3636,
+     "precision": 0.5668,
+     "recall": 0.9147,
+     "f1": 0.6999,
+     "f2": 0.8147
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7889,
+      "cv_pr": 0.746
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.79,
+      "cv_pr": 0.7458
+     },
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7858,
+      "cv_pr": 0.7454
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7905,
+      "cv_pr": 0.7453
+     }
+    ]
+   },
+   "delta": {
+    "pr_auc": 0.0022,
+    "f1": 0.0001,
+    "f2": 0.0038,
+    "precision": -0.0028,
+    "recall": 0.0077
+   },
+   "top_importances": [
+    {
+     "feature": "viirs_dist_30d",
+     "importance": 14.12
+    },
+    {
+     "feature": "viirs_dist_7d",
+     "importance": 11.62
+    },
+    {
+     "feature": "prev_fire_dist_km",
+     "importance": 5.11
+    },
+    {
+     "feature": "viirs_prev_dist_km",
+     "importance": 4.97
+    },
+    {
+     "feature": "lc_forest_frac_1km",
+     "importance": 4.8
+    },
+    {
+     "feature": "dist_rail",
+     "importance": 3.88
+    },
+    {
+     "feature": "lc_forest_frac_3km",
+     "importance": 3.55
+    },
+    {
+     "feature": "dist_road",
+     "importance": 3.34
+    },
+    {
+     "feature": "dist_water",
+     "importance": 3.14
+    },
+    {
+     "feature": "dist_forest",
+     "importance": 2.63
+    },
+    {
+     "feature": "slope",
+     "importance": 2.52
+    },
+    {
+     "feature": "aspect",
+     "importance": 2.36
+    }
+   ]
+  },
+  "48": {
+   "base": {
+    "metrics": {
+     "roc_auc": 0.7106,
+     "pr_auc": 0.7077,
+     "thr": 0.3488,
+     "precision": 0.5609,
+     "recall": 0.8853,
+     "f1": 0.6867,
+     "f2": 0.7935
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7448,
+      "cv_pr": 0.6694
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7429,
+      "cv_pr": 0.6692
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7442,
+      "cv_pr": 0.6682
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.745,
+      "cv_pr": 0.6681
+     }
+    ]
+   },
+   "viirs": {
+    "metrics": {
+     "roc_auc": 0.7121,
+     "pr_auc": 0.6997,
+     "thr": 0.3708,
+     "precision": 0.5533,
+     "recall": 0.9101,
+     "f1": 0.6882,
+     "f2": 0.8061
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7718,
+      "cv_pr": 0.7138
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7683,
+      "cv_pr": 0.7128
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7728,
+      "cv_pr": 0.7127
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7683,
+      "cv_pr": 0.7124
+     }
+    ]
+   },
+   "delta": {
+    "pr_auc": -0.008,
+    "f1": 0.0015,
+    "f2": 0.0126,
+    "precision": -0.0076,
+    "recall": 0.0248
+   },
+   "top_importances": [
+    {
+     "feature": "viirs_dist_30d",
+     "importance": 9.31
+    },
+    {
+     "feature": "lc_forest_frac_1km",
+     "importance": 6.48
+    },
+    {
+     "feature": "prev_fire_dist_km",
+     "importance": 5.38
+    },
+    {
+     "feature": "viirs_prev_dist_km",
+     "importance": 4.46
+    },
+    {
+     "feature": "viirs_dist_7d",
+     "importance": 4.28
+    },
+    {
+     "feature": "slope",
+     "importance": 4.19
+    },
+    {
+     "feature": "dist_water",
+     "importance": 3.8
+    },
+    {
+     "feature": "lc_forest_frac_3km",
+     "importance": 3.77
+    },
+    {
+     "feature": "aspect",
+     "importance": 3.64
+    },
+    {
+     "feature": "dist_road",
+     "importance": 3.59
+    },
+    {
+     "feature": "dist_rail",
+     "importance": 3.57
+    },
+    {
+     "feature": "isdm_prev_dist_km",
+     "importance": 2.72
+    }
+   ]
+  },
+  "72": {
+   "base": {
+    "metrics": {
+     "roc_auc": 0.7094,
+     "pr_auc": 0.6974,
+     "thr": 0.3668,
+     "precision": 0.5526,
+     "recall": 0.9209,
+     "f1": 0.6907,
+     "f2": 0.8126
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7383,
+      "cv_pr": 0.6698
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7418,
+      "cv_pr": 0.6695
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7384,
+      "cv_pr": 0.6683
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7369,
+      "cv_pr": 0.6675
+     }
+    ]
+   },
+   "viirs": {
+    "metrics": {
+     "roc_auc": 0.7154,
+     "pr_auc": 0.6992,
+     "thr": 0.4043,
+     "precision": 0.565,
+     "recall": 0.9023,
+     "f1": 0.6949,
+     "f2": 0.8061
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7579,
+      "cv_pr": 0.701
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7603,
+      "cv_pr": 0.7002
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7553,
+      "cv_pr": 0.6999
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7571,
+      "cv_pr": 0.6997
+     }
+    ]
+   },
+   "delta": {
+    "pr_auc": 0.0018,
+    "f1": 0.0042,
+    "f2": -0.0065,
+    "precision": 0.0124,
+    "recall": -0.0186
+   },
+   "top_importances": [
+    {
+     "feature": "viirs_dist_30d",
+     "importance": 7.65
+    },
+    {
+     "feature": "lc_forest_frac_1km",
+     "importance": 6.52
+    },
+    {
+     "feature": "prev_fire_dist_km",
+     "importance": 5.88
+    },
+    {
+     "feature": "slope",
+     "importance": 4.51
+    },
+    {
+     "feature": "dist_water",
+     "importance": 4.49
+    },
+    {
+     "feature": "dist_forest",
+     "importance": 3.97
+    },
+    {
+     "feature": "dist_road",
+     "importance": 3.88
+    },
+    {
+     "feature": "aspect",
+     "importance": 3.8
+    },
+    {
+     "feature": "viirs_prev_dist_km",
+     "importance": 3.63
+    },
+    {
+     "feature": "lc_forest_frac_3km",
+     "importance": 3.54
+    },
+    {
+     "feature": "viirs_dist_7d",
+     "importance": 3.33
+    },
+    {
+     "feature": "dist_rail",
+     "importance": 3.33
+    }
+   ]
+  }
+ },
+ "verdict": {
+  "mean_delta_f1": 0.0019,
+  "mean_delta_pr": -0.0013,
+  "recall_ok": true,
+  "integrate": false
+ }
+}

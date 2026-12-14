@@ -46,7 +46,7 @@ def rasterize_geoms(geoms, transform, shape, values=None, all_touched=True):
         return np.zeros(shape, dtype=np.float32) if values is not None else np.zeros(shape, bool)
     if values is None:
         return rasterize([(g, 1) for g in geoms], out_shape=shape, transform=transform,
-                         fill=0, dtype="uint8", all_touched=all_touched).astype(bool)
+                         fill=0, dtype="uint8", all_touched=True).astype(bool)
     return rasterize(list(zip(geoms, values)), out_shape=shape, transform=transform,
                      fill=0, dtype="float32", all_touched=all_touched)
 
@@ -107,12 +107,14 @@ def resample(src_arr, src_transform, dst_transform, dst_shape, method="bilinear"
 
 ELEV_BREAKS = [0, 200, 400, 600, 800, 1000, 1200, 1500, 2000, 3000]
 ELEV_COLORS = [(34,139,34),(85,165,60),(154,205,50),(222,214,120),(222,184,100),
-               (205,150,80),(180,120,70),(160,100,60),(255,255,255)]
+               (205,150,80),(180,120,70),(160,100,60),(128,0,32)]
 SLOPE_BREAKS = [0, 2, 5, 10, 15, 25, 90]
 SLOPE_COLORS = [(235,235,220),(200,220,160),(240,210,110),(235,160,70),(210,100,50),(150,40,40)]
 ASPECT_LABELS = ["Северная","СВ","Восточная","ЮВ","Южная","ЮЗ","Западная","СЗ","Плоская"]
 ASPECT_COLORS = [(70,110,220),(90,170,220),(120,200,120),(200,220,90),(230,120,60),
                  (220,80,120),(150,90,200),(90,90,180),(190,190,190)]
+RISK_COLORS = [(40,150,60),(70,170,60),(110,190,60),(160,205,60),(210,215,60),
+               (245,205,60),(245,165,60),(240,120,60),(225,75,60),(200,30,30)]
 
 def _hex(c):
     return "#%02x%02x%02x" % tuple(int(x) for x in c[:3])
@@ -124,12 +126,10 @@ def colorize(arr, kind):
     rgba = np.zeros(a.shape + (4,), dtype=np.uint8)
     legend = {"kind": kind, "classes": []}
     if kind == "risk":
-        cols = [(40,150,60,150), (250,200,0,170), (215,30,30,190)]
-        labels = [f"Низкий (<{RISK_LOW})", f"Средний ({RISK_LOW}–{RISK_HIGH})", f"Высокий (>{RISK_HIGH})"]
-        cls = np.digitize(safe, [RISK_LOW, RISK_HIGH])
-        for i, (c, lab) in enumerate(zip(cols, labels)):
-            rgba[valid & (cls == i)] = c
-            legend["classes"].append({"label": lab, "color": _hex(c)})
+        cls = np.clip((safe * 10).astype(int), 0, 9)
+        for i in range(10):
+            rgba[valid & (cls == i)] = (*RISK_COLORS[i], 150 + i * 5)
+            legend["classes"].append({"label": f"{i / 10:.1f}–{(i + 1) / 10:.1f}", "color": _hex(RISK_COLORS[i])})
     elif kind in ("elev", "slope"):
         breaks, cols = (ELEV_BREAKS, ELEV_COLORS) if kind == "elev" else (SLOPE_BREAKS, SLOPE_COLORS)
         unit = "м" if kind == "elev" else "°"

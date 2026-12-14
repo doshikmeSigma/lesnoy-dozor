@@ -151,6 +151,15 @@ def _member(r):
         out["cv_pr"] = round(r["cv_pr"], 4)
     return out
 
+def _q(p, y):
+    pos = p[y == 1]
+    neg = p[y == 0]
+    def five(v):
+        if len(v) == 0:
+            return [0, 0, 0, 0, 0]
+        return [round(float(x), 4) for x in np.quantile(v, [0, 0.25, 0.5, 0.75, 1])]
+    return {"pos": five(pos), "neg": five(neg)}
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--refit-full", action="store_true")
@@ -167,7 +176,7 @@ def main():
               "estimator": "CatBoostClassifier ensemble (Blend)" if not a.refit_full else "CatBoostClassifier",
               "protocol": "B: cv3-isotonic(train+val)" if a.refit_full else "A: blend + isotonic(val)",
               "policy": f"prec>={a.precision}" if a.precision > 0 else "f1",
-              "horizons": {}}
+              "horizons": {}, "boxplot": {}}
     for h, hours in [(1, 24), (2, 48), (3, 72)]:
         df = pd.read_parquet(ARTIFACTS / f"dataset_{h}d.parquet")
         ty = int(df.year.max())
@@ -223,8 +232,9 @@ def main():
             cal.fit(Xva, yva)
             members = [_member(r) for r in top]
         pv = cal.predict_proba(Xva)[:, 1]
-        thr = round(thr_at_precision(yva, pv, a.precision), 4) if a.precision > 0 else round(robust_thr(yva, pv), 4)
+        ptr = cal.predict_proba(Xtr)[:, 1]
         p = cal.predict_proba(Xte)[:, 1]
+        thr = round(thr_at_precision(yva, pv, a.precision), 4) if a.precision > 0 else round(robust_thr(yva, pv), 4)
         op = op_block(yte, p)
         report["horizons"][str(hours)] = {
             "n_train": len(tr), "n_val": len(va), "n_test": len(te), "split": split,
@@ -236,7 +246,11 @@ def main():
             "cat": metrics(yte, p),
             "decision_threshold": thr,
             "cat_at_thr": metrics(yte, p, thr),
+            "train_at_thr": {**metrics(ytr, ptr, thr), "n": len(tr)},
+            "val_at_thr": {**metrics(yva, pv, thr), "n": len(va)},
             "op": op}
+        report["boxplot"][str(hours)] = {
+            "train": _q(ptr, ytr), "val": _q(pv, yva), "test": _q(p, yte)}
         joblib.dump(cal, ARTIFACTS / f"model_{hours}_cat.joblib")
         g = report["horizons"][str(hours)]["cat_at_thr"]
         print(f"{hours} ч: topValPR={[m['val_pr'] for m in members]} iter={top[0]['best_iter']} "

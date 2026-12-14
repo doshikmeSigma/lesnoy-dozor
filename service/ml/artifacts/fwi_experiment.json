@@ -1,0 +1,519 @@
+{
+ "started_at": "2026-12-14T02:05:54",
+ "fwi_features": [
+  "fwi",
+  "ffmc",
+  "dmc",
+  "dc",
+  "isi",
+  "bui",
+  "fwi_max7",
+  "fwi_max30",
+  "fwi_mean30",
+  "ffmc_mean7"
+ ],
+ "fwi_snapshot": "date_base - 1, окна 7/30 строго до date_base",
+ "horizons": {
+  "24": {
+   "base": {
+    "metrics": {
+     "roc_auc": 0.731,
+     "pr_auc": 0.7175,
+     "thr": 0.3758,
+     "precision": 0.5696,
+     "recall": 0.907,
+     "f1": 0.6998,
+     "f2": 0.8109
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7588,
+      "cv_pr": 0.6841
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7604,
+      "cv_pr": 0.6829
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7608,
+      "cv_pr": 0.6828
+     },
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7612,
+      "cv_pr": 0.6823
+     }
+    ]
+   },
+   "fwi": {
+    "metrics": {
+     "roc_auc": 0.7239,
+     "pr_auc": 0.7179,
+     "thr": 0.3678,
+     "precision": 0.5813,
+     "recall": 0.8481,
+     "f1": 0.6898,
+     "f2": 0.7768
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.761,
+      "cv_pr": 0.6836
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.757,
+      "cv_pr": 0.6833
+     },
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7581,
+      "cv_pr": 0.6813
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7587,
+      "cv_pr": 0.6812
+     }
+    ]
+   },
+   "delta": {
+    "pr_auc": 0.0004,
+    "f1": -0.01,
+    "f2": -0.0341,
+    "precision": 0.0117,
+    "recall": -0.0589
+   },
+   "top_importances": [
+    {
+     "feature": "prev_fire_dist_km",
+     "importance": 6.64
+    },
+    {
+     "feature": "lc_forest_frac_1km",
+     "importance": 5.77
+    },
+    {
+     "feature": "isdm_prev_dist_km",
+     "importance": 4.66
+    },
+    {
+     "feature": "slope",
+     "importance": 4.65
+    },
+    {
+     "feature": "lc_forest_frac_3km",
+     "importance": 4.38
+    },
+    {
+     "feature": "dist_water",
+     "importance": 4.21
+    },
+    {
+     "feature": "dist_road",
+     "importance": 4.02
+    },
+    {
+     "feature": "aspect",
+     "importance": 4.01
+    },
+    {
+     "feature": "dist_forest",
+     "importance": 3.42
+    },
+    {
+     "feature": "dist_rail",
+     "importance": 3.11
+    },
+    {
+     "feature": "isdm_dist_7d",
+     "importance": 2.82
+    },
+    {
+     "feature": "dist_power",
+     "importance": 2.57
+    }
+   ]
+  },
+  "48": {
+   "base": {
+    "metrics": {
+     "roc_auc": 0.7106,
+     "pr_auc": 0.7077,
+     "thr": 0.3488,
+     "precision": 0.5609,
+     "recall": 0.8853,
+     "f1": 0.6867,
+     "f2": 0.7935
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7448,
+      "cv_pr": 0.6694
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7429,
+      "cv_pr": 0.6692
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7442,
+      "cv_pr": 0.6682
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.745,
+      "cv_pr": 0.6681
+     }
+    ]
+   },
+   "fwi": {
+    "metrics": {
+     "roc_auc": 0.7123,
+     "pr_auc": 0.7066,
+     "thr": 0.371,
+     "precision": 0.572,
+     "recall": 0.8372,
+     "f1": 0.6797,
+     "f2": 0.7662
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7432,
+      "cv_pr": 0.6711
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7437,
+      "cv_pr": 0.6697
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7486,
+      "cv_pr": 0.6685
+     },
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7454,
+      "cv_pr": 0.6685
+     }
+    ]
+   },
+   "delta": {
+    "pr_auc": -0.0011,
+    "f1": -0.007,
+    "f2": -0.0273,
+    "precision": 0.0111,
+    "recall": -0.0481
+   },
+   "top_importances": [
+    {
+     "feature": "prev_fire_dist_km",
+     "importance": 8.02
+    },
+    {
+     "feature": "lc_forest_frac_1km",
+     "importance": 7.79
+    },
+    {
+     "feature": "isdm_prev_dist_km",
+     "importance": 6.22
+    },
+    {
+     "feature": "slope",
+     "importance": 5.59
+    },
+    {
+     "feature": "lc_forest_frac_3km",
+     "importance": 5.28
+    },
+    {
+     "feature": "dist_water",
+     "importance": 4.78
+    },
+    {
+     "feature": "dist_road",
+     "importance": 4.38
+    },
+    {
+     "feature": "aspect",
+     "importance": 3.84
+    },
+    {
+     "feature": "dist_rail",
+     "importance": 3.8
+    },
+    {
+     "feature": "dist_power",
+     "importance": 3.21
+    },
+    {
+     "feature": "elev",
+     "importance": 3.08
+    },
+    {
+     "feature": "dist_forest",
+     "importance": 3.01
+    }
+   ]
+  },
+  "72": {
+   "base": {
+    "metrics": {
+     "roc_auc": 0.7094,
+     "pr_auc": 0.6974,
+     "thr": 0.3668,
+     "precision": 0.5526,
+     "recall": 0.9209,
+     "f1": 0.6907,
+     "f2": 0.8126
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7383,
+      "cv_pr": 0.6698
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7418,
+      "cv_pr": 0.6695
+     },
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7384,
+      "cv_pr": 0.6683
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7369,
+      "cv_pr": 0.6675
+     }
+    ]
+   },
+   "fwi": {
+    "metrics": {
+     "roc_auc": 0.7092,
+     "pr_auc": 0.6966,
+     "thr": 0.3759,
+     "precision": 0.5671,
+     "recall": 0.8713,
+     "f1": 0.687,
+     "f2": 0.7869
+    },
+    "members": [
+     {
+      "cfg": {
+       "depth": 4,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7392,
+      "cv_pr": 0.6696
+     },
+     {
+      "cfg": {
+       "depth": 6,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 5.0
+      },
+      "val_pr": 0.7402,
+      "cv_pr": 0.6686
+     },
+     {
+      "cfg": {
+       "depth": 5,
+       "learning_rate": 0.03,
+       "iterations": 1500,
+       "l2_leaf_reg": 3.0
+      },
+      "val_pr": 0.7344,
+      "cv_pr": 0.6685
+     },
+     {
+      "cfg": {
+       "depth": 8,
+       "learning_rate": 0.02,
+       "iterations": 2500,
+       "l2_leaf_reg": 10.0
+      },
+      "val_pr": 0.7393,
+      "cv_pr": 0.6681
+     }
+    ]
+   },
+   "delta": {
+    "pr_auc": -0.0008,
+    "f1": -0.0037,
+    "f2": -0.0257,
+    "precision": 0.0145,
+    "recall": -0.0496
+   },
+   "top_importances": [
+    {
+     "feature": "prev_fire_dist_km",
+     "importance": 10.67
+    },
+    {
+     "feature": "lc_forest_frac_1km",
+     "importance": 10.42
+    },
+    {
+     "feature": "dist_water",
+     "importance": 6.02
+    },
+    {
+     "feature": "lc_forest_frac_3km",
+     "importance": 5.79
+    },
+    {
+     "feature": "isdm_prev_dist_km",
+     "importance": 5.15
+    },
+    {
+     "feature": "slope",
+     "importance": 4.88
+    },
+    {
+     "feature": "dist_rail",
+     "importance": 3.93
+    },
+    {
+     "feature": "dist_forest",
+     "importance": 3.79
+    },
+    {
+     "feature": "dist_road",
+     "importance": 3.7
+    },
+    {
+     "feature": "fire_n5km_30d",
+     "importance": 3.16
+    },
+    {
+     "feature": "aspect",
+     "importance": 3.13
+    },
+    {
+     "feature": "lc_grass_frac_1km",
+     "importance": 2.76
+    }
+   ]
+  }
+ },
+ "verdict": {
+  "mean_delta_f1": -0.0069,
+  "mean_delta_pr": -0.0005,
+  "recall_ok": true,
+  "integrate": false
+ }
+}

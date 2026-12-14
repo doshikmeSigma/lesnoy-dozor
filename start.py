@@ -22,6 +22,9 @@ MODEL_CHECK = """
 import json
 import joblib
 from core.config import ARTIFACTS, FEATURES
+mp = ARTIFACTS / "metrics.json"
+meta = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+n_meta = len(meta.get("features") or [])
 missing, broken, mismatch = [], [], []
 for h in (24, 48, 72):
     p = ARTIFACTS / f"model_{h}_cat.joblib"
@@ -33,18 +36,28 @@ for h in (24, 48, 72):
         n = getattr(m, "n_features_in_", None)
         if n is None:
             n = getattr(getattr(m, "estimator", None), "n_features_in_", None)
+        if n is None:
+            ccs = getattr(m, "calibrated_classifiers_", [])
+            if ccs:
+                e = getattr(ccs[0], "estimator", None)
+                e = getattr(e, "estimator", e)
+                models = getattr(e, "models", None)
+                if models:
+                    cat = models[0]
+                    n = getattr(cat, "n_features_in_", None)
+                    if n is None:
+                        fn = getattr(cat, "feature_names_", None)
+                        n = len(fn) if fn else None
+        if n is None:
+            n = n_meta or None
         if n is None or int(n) != len(FEATURES):
             mismatch.append(h)
     except Exception:
         broken.append(h)
 info = {"missing": missing, "broken": broken, "mismatch": mismatch,
-        "features": len(FEATURES), "trained_at": None, "roc_auc": {}}
-mp = ARTIFACTS / "metrics.json"
-if mp.exists():
-    d = json.loads(mp.read_text(encoding="utf-8"))
-    info["trained_at"] = d.get("trained_at")
-    for h, v in (d.get("horizons") or {}).items():
-        info["roc_auc"][h] = (v.get("cat") or {}).get("roc_auc")
+        "features": len(FEATURES), "trained_at": meta.get("trained_at"), "roc_auc": {}}
+for h, v in (meta.get("horizons") or {}).items():
+    info["roc_auc"][h] = (v.get("cat") or {}).get("roc_auc")
 print(json.dumps(info))
 """
 
@@ -69,7 +82,7 @@ def ensure_venv():
     h = hashlib.sha256(REQ.read_bytes()).hexdigest()
     if not stamp.exists() or stamp.read_text(encoding="utf-8").strip() != h:
         print("Устанавливаю зависимости…", flush=True)
-        sh([py, "-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", REQ])
+        sh([py, "-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "on", "-r", REQ])
         stamp.write_text(h, encoding="utf-8")
     else:
         print("Зависимости уже установлены.", flush=True)

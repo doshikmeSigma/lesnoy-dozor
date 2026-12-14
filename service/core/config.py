@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from core.calendar import CAL_FEATURES
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -49,7 +50,8 @@ FEATURES = ["month", "zone", "dist_settl", "pop_near", "dist_road", "dist_water"
             "isdm_n5km_7d", "isdm_n5km_30d", "isdm_n20km_7d", "isdm_n20km_30d",
             "lc_forest_frac_1km", "lc_grass_frac_1km", "lc_wetland_frac_1km",
             "lc_forest_frac_3km", "lc_grass_frac_3km", "lc_wetland_frac_3km",
-            "lc_forest_frac_5km", "lc_grass_frac_5km", "lc_wetland_frac_5km"]
+            "lc_forest_frac_5km", "lc_grass_frac_5km", "lc_wetland_frac_5km"] + CAL_FEATURES
+CAL_KEYS = CAL_FEATURES
 AGG_KEYS = ["dry_days", "p7", "p14", "p21", "p28", "t7", "t14", "t30", "hot_days",
             "wind_max", "wind_mean", "wind_min",
             "t7_anom", "t30_anom", "p28_anom", "dry_days_anom"]

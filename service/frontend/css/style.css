@@ -42,4 +42,4 @@ table.tbl th,table.tbl td{border:1px solid var(--line);padding:4px 6px;text-alig
 .hero{text-align:center;padding:24px 16px 8px}
 .hero img{width:96px;height:96px}
 .muted{color:#6b7a68;font-size:12px}
-.leaflet-control-attribution{font-size:10px}
+.maplibregl-ctrl-attrib{font-size:10px}

@@ -1,13 +1,14 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Лесной дозор — главное окно</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/css/style.css">
 <style>
 .jobstatus{position:absolute;left:12px;bottom:12px;z-index:1200;background:rgba(27,94,32,.92);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:70%}
-.leaflet-popup-content table{border-collapse:collapse;font-size:12px}
-.leaflet-popup-content td{border-bottom:1px solid #e0e6dd;padding:2px 8px 2px 0;vertical-align:top}
-.leaflet-popup-content{max-height:260px;overflow:auto}
+.maplibregl-popup-content table{border-collapse:collapse;font-size:12px}
+.maplibregl-popup-content td{border-bottom:1px solid #e0e6dd;padding:2px 8px 2px 0;vertical-align:top}
+.maplibregl-popup-content{max-height:260px;overflow:auto}
+#forecastInfo{font-size:12px;color:#1b5e20;margin-top:6px;font-weight:600}
 </style></head>
 <body>
 <header class="top">
@@ -48,13 +49,17 @@
       <label class="muted">Период</label>
       <select id="horizon" style="width:100%"><option value="24">24 часа</option>
         <option value="48">48 часов</option><option value="72">72 часа</option></select>
+      <label class="chk"><input type="checkbox" id="hindcast"> Режим проверки (прошлая дата)</label>
+      <label class="muted">Дата базы прогноза</label>
+      <input type="date" id="baseDate" style="width:100%">
+      <div id="forecastInfo"></div>
       <label class="muted">Прогноз погоды — источник</label>
       <select id="wxSource" style="width:100%"></select>
       <div class="row"><button class="btn" id="wxLoad">Загрузить данные</button></div>
       <div class="row"><button class="btn" id="riskBtn">Прогнозная карта пожароопасности</button></div>
       <label class="muted">Поместить карту после слоя</label>
       <select id="placeAfter" style="width:100%"><option value="">(под всеми слоями)</option></select>
-      <div class="row"><button class="btn sec" id="reportBtn">Отчёт (PDF/JPEG) в хранилище</button></div>
+      <div class="row"><button class="btn sec" id="reportBtn">Отчёт (PDF/JPEG/JSON/GeoTIFF)</button></div>
     </div>
   </aside>
   <div id="map">
@@ -74,7 +79,7 @@
         <label class="chk"><input type="checkbox" data-layer="power"> ЛЭП</label>
         <label class="chk"><input type="checkbox" data-layer="forest"> Лес</label>
         <hr><b style="font-size:13px">Рельеф (300 м/пиксель)</b>
-        <label class="chk"><input type="radio" name="relief" value="" checked> нет</label>
+        <label class="chk"><input type="radio" name="relief" value="" checked> Нет</label>
         <label class="chk"><input type="radio" name="relief" value="elev"> Высота, м</label>
         <label class="chk"><input type="radio" name="relief" value="slope"> Уклон, °</label>
         <label class="chk"><input type="radio" name="relief" value="aspect"> Экспозиция склона</label>
@@ -105,7 +110,8 @@
     <label>Период прогноза по умолчанию</label>
     <select id="setHorizon"><option value="24">24 ч</option><option value="48">48 ч</option><option value="72">72 ч</option></select>
     <label>Формат отчёта</label>
-    <select id="setFormat"><option value="pdf">PDF</option><option value="jpeg">JPEG</option></select>
+    <select id="setFormat"><option value="pdf">PDF</option><option value="jpeg">JPEG</option>
+      <option value="json">JSON</option><option value="geotiff">GeoTIFF</option></select>
     <label>Разрешение карты рисков</label>
     <select id="setRes"><option value="0.0009">100 м</option><option value="0.0027">300 м</option>
       <option value="0.0045">500 м</option><option value="0.009">1 км</option></select>
@@ -114,8 +120,7 @@
       <button class="btn warn" id="setClose">Закрыть</button></div>
   </div>
 </div></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="/js/common.js"></script>
-<script src="/js/app.js?v=3"></script>
+<script src="/js/app.js?v=4"></script>
 </body></html>

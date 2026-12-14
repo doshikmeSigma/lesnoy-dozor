@@ -8,6 +8,7 @@ import joblib
 from shapely.geometry import shape, Point
 from core.config import RISK, ARTIFACTS, FEATURES, RASTERS
 from core import geo, grid, climate
+from core.calendar import cal_features, CAL_FEATURES
 from ml.features_hist import HistIndex, HIST_FEATURES
 
 _LOCAL = {}
@@ -163,10 +164,10 @@ def _history(hist, did, res, base_date, tr, rows, shape_hw):
     return hv
 
 
-def run_risk(jid, horizon, kind, district_ids, res):
+def run_risk(jid, horizon, kind, district_ids, res, base_date=None, hindcast=False):
     kind = "cat"
     job = {"id": jid, "status": "running", "progress": 0, "stage": "Запуск", "horizon": horizon,
-           "model": kind, "res": res, "districts": district_ids,
+           "model": kind, "res": res, "districts": district_ids, "hindcast": bool(hindcast),
            "created": dt.datetime.now().isoformat(), "timings": {}}
     write_job(jid, job)
     t_job = time.perf_counter()
@@ -174,10 +175,18 @@ def run_risk(jid, horizon, kind, district_ids, res):
         if not (ARTIFACTS / f"model_{horizon}_{kind}.joblib").exists():
             raise RuntimeError("Модель не обучена: запустите python -m ml.s07_train")
         cube = climate.load_cube()
-        end_date = dt.date.today() + dt.timedelta(days=horizon // 24)
-        base_date = end_date - dt.timedelta(days=horizon // 24)
-        fc = climate.forecast_daily_from_weather(cube, district_ids)
-        agg_pts = climate.aggregates(cube, end_date, forecast=fc)
+        if hindcast and base_date:
+            base = dt.date.fromisoformat(base_date)
+            end_date = base + dt.timedelta(days=horizon // 24)
+            fc = None
+            agg_pts = climate.aggregates(cube, end_date)
+        else:
+            end_date = dt.date.today() + dt.timedelta(days=horizon // 24)
+            base = end_date - dt.timedelta(days=horizon // 24)
+            fc = climate.forecast_daily_from_weather(cube, district_ids)
+            agg_pts = climate.aggregates(cube, end_date, forecast=fc)
+        base_date = str(base)
+        job["base_date"] = base_date
         districts = {f["properties"]["id"]: f for f in geo.load_districts()}
         hist = HistIndex.load()
         hist.grid_ctx(base_date)
@@ -207,7 +216,7 @@ def run_risk(jid, horizon, kind, district_ids, res):
             job["progress"] = int(100 * (n + 0.5) / N)
             write_job(jid, job)
             t0 = time.perf_counter()
-            agg = climate.aggregates_on_grid(cube, tr, (h, w), end_date, agg=agg_pts, workers=_WORKERS)
+            agg = climate.aggregates_on_grid(cube, tr, (h, w), end_date, forecast=fc, agg=agg_pts, workers=_WORKERS)
             t["agg"] = time.perf_counter() - t0
 
             feat = {**static, **agg}
@@ -221,6 +230,9 @@ def run_risk(jid, horizon, kind, district_ids, res):
             hv = _history(hist, did, res, base_date, tr, rows, (h, w))
             t["hist"] = time.perf_counter() - t0
             feat.update(hv)
+            cf = cal_features(end_date)
+            for k in CAL_FEATURES:
+                feat[k] = np.full((h, w), cf[k], np.float32)
 
             prob = np.full((h, w), np.nan, np.float32)
             job["stage"] = f"Прогноз: {name}"
@@ -252,7 +264,8 @@ def run_risk(jid, horizon, kind, district_ids, res):
         job.update(status="done", progress=100, stage="Готово",
                    finished=dt.datetime.now().isoformat(),
                    result={"districts": result, "legend": legend,
-                           "target_date": str(end_date), "horizon": horizon, "model": kind})
+                           "target_date": str(end_date), "base_date": base_date,
+                           "horizon": horizon, "model": kind})
         job["timings"]["total"] = round(time.perf_counter() - t_job, 2)
     except Exception as e:
         job.update(status="error", error=f"Ошибка расчёта рисков: {e}")

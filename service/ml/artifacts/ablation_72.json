@@ -1,0 +1,72 @@
+{
+ "base": {
+  "pr": 0.7955,
+  "f1": 0.6941,
+  "recall": 0.9535,
+  "precision": 0.5457,
+  "train_s": 10.2,
+  "infer_s": 0.01
+ },
+ "drop": {
+  "climate": {
+   "pr": 0.7965,
+   "f1": 0.6933,
+   "recall": 0.8884,
+   "precision": 0.5685,
+   "train_s": 7.7,
+   "infer_s": 0.01,
+   "d_f1": -0.0008,
+   "d_pr": 0.001
+  },
+  "history": {
+   "pr": 0.6846,
+   "f1": 0.6854,
+   "recall": 0.9473,
+   "precision": 0.5369,
+   "train_s": 9.3,
+   "infer_s": 0.01,
+   "d_f1": -0.0087,
+   "d_pr": -0.1109
+  },
+  "landcover": {
+   "pr": 0.7929,
+   "f1": 0.6988,
+   "recall": 0.9209,
+   "precision": 0.563,
+   "train_s": 9.7,
+   "infer_s": 0.01,
+   "d_f1": 0.0047,
+   "d_pr": -0.0026
+  },
+  "static": {
+   "pr": 0.7735,
+   "f1": 0.687,
+   "recall": 0.9597,
+   "precision": 0.535,
+   "train_s": 9.6,
+   "infer_s": 0.01,
+   "d_f1": -0.0071,
+   "d_pr": -0.022
+  },
+  "calendar": {
+   "pr": 0.7966,
+   "f1": 0.6923,
+   "recall": 0.9364,
+   "precision": 0.5491,
+   "train_s": 10.5,
+   "infer_s": 0.01,
+   "d_f1": -0.0018,
+   "d_pr": 0.0011
+  },
+  "month": {
+   "pr": 0.7955,
+   "f1": 0.6924,
+   "recall": 0.8915,
+   "precision": 0.5659,
+   "train_s": 11.6,
+   "infer_s": 0.01,
+   "d_f1": -0.0017,
+   "d_pr": 0.0
+  }
+ }
+}

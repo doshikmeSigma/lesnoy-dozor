@@ -7,13 +7,17 @@ import shapely
 from shapely.geometry import shape, Point
 from shapely import STRtree
 from shapely.prepared import prep
-from core.config import FIRES, ARTIFACTS, FEATURES, AGG_KEYS, RASTERS
+from scipy.spatial import cKDTree
+from core.config import FIRES, ARTIFACTS, FEATURES, AGG_KEYS, RASTERS, CAL_FEATURES
 from core import geo, climate, grid
+from core.calendar import cal_features
 from ml.s03_relief import sample_relief
 from ml.features_hist import HistIndex, HIST_FEATURES
 
 RNG = np.random.default_rng(42)
 NEG_RATIO = float(os.getenv("LD_NEG_RATIO", "2"))
+NEG_BUFFER = 500.0
+NEG_SPACING = 1000.0
 
 _BAD_TILES = set()
 
@@ -79,6 +83,14 @@ def main():
     fdates_d = fdates.astype("datetime64[D]")
     fxy = np.column_stack(geo.TO_LOCAL.transform(fx, fy))
     flon, flat = fx, fy
+    ftree = cKDTree(fxy)
+    fyears_arr = fdates_d.astype("datetime64[Y]").astype(int) + 1970
+    year_data = {}
+    for yy in np.unique(fyears_arr):
+        m = fyears_arr == yy
+        xy, dd = fxy[m], fdates_d[m]
+        o = np.argsort(dd)
+        year_data[int(yy)] = (cKDTree(xy) if len(xy) else None, dd[o], xy[o])
 
     order = np.argsort(fdates_d)
     sorted_dates = fdates_d[order]
@@ -92,6 +104,18 @@ def main():
         pts = sorted_xy[lo:hi]
         d2 = (pts[:, 0] - cand[0]) ** 2 + (pts[:, 1] - cand[1]) ** 2
         return bool((d2 < radius * radius).any())
+
+    def burned_before(cand, target):
+        Y = int(target.astype("datetime64[Y]").astype(int)) + 1970
+        for yy in (Y - 1, Y):
+            t = year_data.get(yy)
+            if not t or t[0] is None:
+                continue
+            tree, dd, xy = t
+            for j in tree.query_ball_point(cand, NEG_BUFFER):
+                if yy == Y - 1 or dd[j] < target:
+                    return True
+        return False
 
     layers = {n: layer_local(n) for n in ["settlements", "roads", "water", "power", "rail", "forest"]}
     settl_geoms, settl_tree, settl_feats = layers["settlements"]
@@ -135,47 +159,62 @@ def main():
             f["properties"][k] = None if not np.isfinite(v[i]) else round(float(v[i]), 3)
     geo.save_json(FIRES / "points_enriched.geojson", {"type": "FeatureCollection", "features": fires})
 
-    def sample_negatives(h, n_needed, idx=None, pool=None, rng=None):
+    d0, d1 = fdates_d.min(), fdates_d.max()
+    ndays = int((d1 - d0).astype(int)) + 1
+
+    def sample_negatives(h, n_needed, idx=None, rng=None):
         if idx is None:
             idx = np.arange(len(fires))
-        if pool is None:
-            pool = fdates
         if rng is None:
             rng = RNG
         neg_xy, neg_dates, neg_types = [], [], []
+        acc_tree = None
         base_d = fdates_d[idx] - np.timedelta64(h, "D")
+
+        def accept(cand, target, typ):
+            nonlocal acc_tree
+            neg_xy.append(cand)
+            neg_dates.append(str(target))
+            neg_types.append(typ)
+            if len(neg_xy) % 256 == 0:
+                acc_tree = cKDTree(np.array(neg_xy))
+
+        def ok(cand, base, target):
+            if not region_prep.contains(Point(cand)):
+                return False
+            if burned_before(cand, target):
+                return False
+            if fire_in_window(cand, base, target, 1000):
+                return False
+            if ftree.query(cand)[0] < NEG_SPACING:
+                return False
+            if acc_tree is not None and acc_tree.query(cand)[0] < NEG_SPACING:
+                return False
+            return True
+
         for (x, y), d, base in zip(fxy[idx], fdates[idx], base_d):
-            for _ in range(60):
+            target = np.datetime64(d, "D")
+            for _ in range(80):
                 ang = rng.uniform(0, 2 * np.pi)
                 rad = rng.uniform(1500, 15000)
                 cand = (x + rad * np.cos(ang), y + rad * np.sin(ang))
-                if not region_prep.contains(Point(cand)):
-                    continue
-                if fire_in_window(cand, base, np.datetime64(d, "D"), 1000):
-                    continue
-                neg_xy.append(cand)
-                neg_dates.append(d)
-                neg_types.append("hard")
-                break
+                if ok(cand, base, target):
+                    accept(cand, target, "hard")
+                    break
         need = n_needed - len(neg_xy)
         tries = 0
-        while need > 0 and tries < need * 80:
+        while need > 0 and tries < need * 120:
             tries += 1
             if len(verts) and rng.random() < 0.6:
                 v = verts[rng.integers(len(verts))]
                 cand = (v[0] + rng.normal(0, 8000), v[1] + rng.normal(0, 8000))
             else:
                 cand = (rng.uniform(b[0], b[2]), rng.uniform(b[1], b[3]))
-            if not region_prep.contains(Point(cand)):
-                continue
-            target = np.datetime64(pool[rng.integers(len(pool))], "D")
+            target = d0 + np.timedelta64(int(rng.integers(0, ndays)), "D")
             base = target - np.timedelta64(h, "D")
-            if fire_in_window(cand, base, target, 1000):
-                continue
-            neg_xy.append(cand)
-            neg_dates.append(str(target))
-            neg_types.append("rand")
-            need -= 1
+            if ok(cand, base, target):
+                accept(cand, target, "rand")
+                need -= 1
         return np.array(neg_xy), neg_dates, neg_types
 
     cube = climate.load_cube()
@@ -189,7 +228,6 @@ def main():
     fyears = np.array([int(d[:4]) for d in fdates])
     vy = int(fyears.max()) - 1
     tr_idx = np.where(fyears < vy)[0]
-    tr_pool = fdates[tr_idx]
     n_extra = int(round((NEG_RATIO - 1.0) * len(tr_idx))) if len(tr_idx) else 0
     rng_extra = np.random.default_rng(123)
     neg_counts = {}
@@ -198,7 +236,7 @@ def main():
         t3 = time.time()
         neg_xy, neg_dates, neg_types = sample_negatives(h, len(fires))
         if n_extra > 0:
-            ex_xy, ex_dates, ex_types = sample_negatives(h, n_extra, tr_idx, tr_pool, rng_extra)
+            ex_xy, ex_dates, ex_types = sample_negatives(h, n_extra, tr_idx, rng_extra)
             if len(ex_dates):
                 neg_xy = np.vstack([neg_xy, ex_xy])
                 neg_dates = neg_dates + ex_dates
@@ -228,6 +266,13 @@ def main():
             data[k] = agg[k]
         for k in HIST_FEATURES:
             data[k] = hp[k]
+        cal = {k: np.empty(len(labels), np.float32) for k in CAL_FEATURES}
+        for d in np.unique(target_dates):
+            cf = cal_features(d)
+            sel = target_dates == d
+            for k in CAL_FEATURES:
+                cal[k][sel] = cf[k]
+        data.update(cal)
         df = pd.DataFrame(data)[["id", "x", "y", "fire", "date_base", "date_target",
                                  "year", "neg_type"] + FEATURES]
         df.to_parquet(ARTIFACTS / f"dataset_{h}d.parquet", index=False)
@@ -238,12 +283,12 @@ def main():
     (ARTIFACTS / "dataset_meta.json").write_text(json.dumps(
         {"n_pos": len(fires), "n_neg_per_horizon": neg_counts,
          "neg_ratio_train": NEG_RATIO, "val_test_balance": "1:1", "features": FEATURES,
-         "history_features": HIST_FEATURES,
+         "history_features": HIST_FEATURES, "calendar_features": CAL_FEATURES,
          "history_cutoff": "strictly < date_base",
-         "negative_sampling": "per-horizon: hard 1.5-15 km same-day + random fill with fire-date pool; "
-                              "no fire within 1 km inside (base, target]; neg_type tagged; "
-                              f"extra negatives only for train years (<{vy}) up to 1:{NEG_RATIO:g}, "
-                              "val/test stay 1:1"},
+         "negative_sampling": "hard 1.5-15 km same-day + random fill; dates randomized uniform over full range; "
+                              "never-burned check (this+prev year, 500 m buffer); no fire within 1 km in (base,target]; "
+                              "negatives >=1 km from fires and from each other; extra train negatives up to 1:NEG_RATIO; "
+                              "val/test 1:1; winter negatives included for seasonality"},
         ensure_ascii=False), encoding="utf-8")
     print(f"Готово за {time.time() - t0:.0f} с")
 
