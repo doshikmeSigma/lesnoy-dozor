@@ -3,69 +3,59 @@
 <title>Лесной дозор — главное окно</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/css/style.css">
-<style>
-.jobstatus{position:absolute;left:12px;bottom:12px;z-index:1200;background:rgba(27,94,32,.92);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:70%}
-.maplibregl-popup-content table{border-collapse:collapse;font-size:12px}
-.maplibregl-popup-content td{border-bottom:1px solid #e0e6dd;padding:2px 8px 2px 0;vertical-align:top}
-.maplibregl-popup-content{max-height:260px;overflow:auto}
-#forecastInfo{font-size:12px;color:#1b5e20;margin-top:6px;font-weight:600}
-</style></head>
+<style>.maplibregl-popup-content table{border-collapse:collapse;font-size:12px}.maplibregl-popup-content td{border-bottom:1px solid var(--line);padding:3px 8px 3px 0}.maplibregl-popup-content{max-height:260px;overflow:auto}</style></head>
 <body>
 <header class="top">
   <a class="brand" href="/app.html"><img src="/img/logo.svg" alt="">Лесной дозор</a>
   <nav>
+    <a href="/app.html" class="on">Карта</a>
     <a href="/data.html">Данные</a>
     <a href="/methods.html">Методы</a>
     <a href="/storage.html">Хранилище</a>
-    <button id="settingsBtn">⚙ Настройки</button>
-    <a href="/cabinet.html" title="Личный кабинет">👤 <span id="userName"></span></a>
+        <a href="/cabinet.html" title="Личный кабинет">👤 <span id="userName"></span></a>
     <button onclick="logout()">Выйти</button>
   </nav>
 </header>
 <div class="layout">
+  <iframe class="pageview hidden" id="pageView" title="Раздел сайта"></iframe>
   <aside class="panel">
-    <div class="block"><h3>Регион</h3>
-      <label class="chk"><input type="checkbox" id="regionChk" checked> Иркутская область</label>
-    </div>
-    <div class="block"><h3>Районы (можно несколько)</h3>
-      <div id="districtList" style="max-height:180px;overflow:auto"></div>
-      <div class="muted">Данные слоёв грузятся только по выбранным районам</div>
-    </div>
-    <div class="block"><h3>История пожаров</h3>
-    <label class="chk"><input type="checkbox" id="firesChk"> Показать пожары</label>
-    <div class="row"><input type="date" id="fireStart"><button class="btn sec" id="fireStartBtn">Начало</button></div>
-    <div class="row"><input type="date" id="fireEnd"><button class="btn sec" id="fireEndBtn">Конец</button></div>
-    <label class="muted">Исключить месяцы:</label>
-    <select id="exMonths" multiple size="4" style="width:100%">
-    <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
-    <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
-    <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
-    <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
-    </select>
-    <div class="row"><button class="btn" id="firesApply">Применить запрос</button>
-    <button class="btn sec" id="tableBtn">Таблица</button></div>
-    </div>
-    <div class="block"><h3>Прогноз</h3>
-      <label class="muted">Период</label>
-      <select id="horizon" style="width:100%"><option value="24">24 часа</option>
-        <option value="48">48 часов</option><option value="72">72 часа</option></select>
-      <label class="chk"><input type="checkbox" id="hindcast"> Режим проверки (прошлая дата)</label>
-      <label class="muted">Дата базы прогноза</label>
-      <input type="date" id="baseDate" style="width:100%">
-      <div id="forecastInfo"></div>
-      <label class="muted">Прогноз погоды — источник</label>
-      <select id="wxSource" style="width:100%"></select>
-      <div class="row"><button class="btn" id="wxLoad">Загрузить данные</button></div>
-      <div class="row"><button class="btn" id="riskBtn">Прогнозная карта пожароопасности</button></div>
-      <label class="muted">Поместить карту после слоя</label>
-      <select id="placeAfter" style="width:100%"><option value="">(под всеми слоями)</option></select>
-      <div class="row"><button class="btn sec" id="reportBtn">Отчёт (PDF/JPEG/JSON/GeoTIFF)</button></div>
-    </div>
-  </aside>
+<section class="block"><h3><i>1</i>Регион и районы</h3>
+<label class="chk"><input type="checkbox" id="regionChk" checked> Иркутская область</label>
+<input type="search" id="districtSearch" placeholder="Найти район" aria-label="Найти район">
+<div id="districtList"></div>
+<div class="muted">Слои загружаются только по выбранным районам</div>
+</section>
+<section class="block"><h3><i>2</i>Данные прогноза погоды</h3>
+<label class="field" for="wxSource">Источник</label><select id="wxSource"></select>
+<button class="btn wide" id="wxLoad">Загрузить данные прогноза погоды</button>
+</section>
+<section class="block"><h3><i>3</i>Прогноз</h3>
+<div class="seg" id="horizonSeg"><button data-v="24">24 часа</button><button data-v="48">48 часов</button><button data-v="72">72 часа</button></div>
+<select id="horizon" class="hidden"><option value="24">24</option><option value="48">48</option><option value="72">72</option></select>
+<label class="field" for="baseDate">Дата базы прогноза</label><input type="date" id="baseDate">
+<label class="chk"><input type="checkbox" id="hindcast"> Режим проверки (прошлая дата)</label>
+<div id="forecastInfo"></div>
+</section>
+<section class="block"><h3><i>4</i>История пожаров</h3>
+<label class="chk"><input type="checkbox" id="firesChk"> Показать пожары на карте</label>
+<div class="row"><input type="date" id="fireStart" aria-label="С даты"><button class="btn sec" id="fireStartBtn">Начало</button></div>
+<div class="row"><input type="date" id="fireEnd" aria-label="По дату"><button class="btn sec" id="fireEndBtn">Конец</button></div>
+<div class="row"><button class="btn sec" id="tableBtn">Таблица</button></div>
+</section>
+<section class="block"><label class="field" for="riskRes" style="margin-top:0">Разрешение карты рисков</label>
+<select id="riskRes"><option value="0.0009">100 м</option><option value="0.0027">300 м</option><option value="0.0045">500 м</option><option value="0.009">1 км</option></select>
+<div class="muted">Для нескольких районов быстрее 500 м или 1 км</div></section>
+<button class="btn" id="riskBtn">Прогнозная карта пожароопасности</button>
+<section class="block"><h3><i>5</i>Оформление и отчёт</h3>
+<label class="field" for="placeAfter">Поместить карту под слой</label><select id="placeAfter"><option value="">(под всеми слоями)</option></select>
+<label class="field" for="reportFormat">Формат отчёта</label><select id="reportFormat"><option value="pdf">PDF</option><option value="jpeg">JPEG</option><option value="json">JSON</option><option value="geotiff">GeoTIFF</option></select>
+<button class="btn wide" id="reportBtn">Сформировать отчёт</button>
+</section>
+</aside>
   <div id="map">
     <div class="mapctl">
       <div class="grp"><button id="zin">+</button><button id="zout">−</button>
-        <button id="layersBtn" title="Слои">▦</button><button id="panBtn" title="Перемещение (ладонь)">✋</button></div>
+        <button id="layersBtn" title="Слои">▦</button></div>
       <div class="popover hidden" id="layersPop">
         <b style="font-size:13px">Базовая карта</b>
         <label class="chk"><input type="radio" name="base" value="osm" checked> OSM (вектор)</label>
@@ -86,6 +76,7 @@
       </div>
     </div>
     <div class="legend hidden" id="legend"></div>
+    <div class="why hidden" id="whyCard"></div>
     <div class="jobstatus hidden" id="jobStatus"></div>
     <div class="drawer hidden" id="drawer">
       <div class="row"><b>Атрибуты пожаров</b>
@@ -102,25 +93,7 @@
   <div class="row"><button class="btn" id="confirmYes">ДА</button>
     <button class="btn warn" id="confirmNo">НЕТ</button></div>
 </div></div>
-<div class="modal hidden" id="settingsModal"><div class="box">
-  <h3>Настройки</h3>
-  <div class="form">
-    <label>Модель прогноза</label>
-    <select id="setModel"><option value="cat">CatBoost (калиброванный)</option></select>
-    <label>Период прогноза по умолчанию</label>
-    <select id="setHorizon"><option value="24">24 ч</option><option value="48">48 ч</option><option value="72">72 ч</option></select>
-    <label>Формат отчёта</label>
-    <select id="setFormat"><option value="pdf">PDF</option><option value="jpeg">JPEG</option>
-      <option value="json">JSON</option><option value="geotiff">GeoTIFF</option></select>
-    <label>Разрешение карты рисков</label>
-    <select id="setRes"><option value="0.0009">100 м</option><option value="0.0027">300 м</option>
-      <option value="0.0045">500 м</option><option value="0.009">1 км</option></select>
-    <div class="muted">Для всей области (&gt;3 районов) рекомендуется 500 м — 100 м очень тяжёлый расчёт.</div>
-    <div class="row"><button class="btn" id="setSave">Сохранить</button>
-      <button class="btn warn" id="setClose">Закрыть</button></div>
-  </div>
-</div></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="/js/common.js"></script>
-<script src="/js/app.js?v=5"></script>
+<script src="/js/app.js?v=9"></script>
 </body></html>

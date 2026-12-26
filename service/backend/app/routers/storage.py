@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from PIL import Image
+import rasterio
 from core.config import STORAGE, RISK, ARTIFACTS
 from backend.app import security as sec
 from backend.app.db import get_db
@@ -64,17 +65,37 @@ class ReportIn(BaseModel):
     job: str = ""
 
 
-def _latest_risk_tif(job):
-    jid = job
-    if not jid:
-        for p in sorted((RISK / "jobs").glob("*.json"), reverse=True):
+def _latest_job(jid):
+    """Указанный расчёт или самый свежий готовый."""
+    d = RISK / "jobs"
+    paths = [d / f"{jid}.json"] if jid else sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in paths:
+        if p.exists():
             j = json.loads(p.read_text(encoding="utf-8"))
             if j.get("status") == "done":
-                jid = j["id"]
-                break
-    d = RISK / "jobs" / (jid or "")
-    tifs = sorted(d.glob("*.tif")) if d.exists() else []
-    return tifs[0] if tifs else None
+                return j
+    return None
+
+
+def _risk_tif(job):
+    """Все районы расчёта одним GeoTIFF."""
+    d = RISK / "jobs" / job["id"]
+    tifs = sorted(d.glob("*.tif"))
+    if len(tifs) < 2:
+        return tifs[0].read_bytes() if tifs else None
+    from rasterio.io import MemoryFile
+    from rasterio.merge import merge
+    sources = [rasterio.open(p) for p in tifs]
+    try:
+        arr, transform = merge(sources)
+        meta = {**sources[0].profile, "height": arr.shape[1], "width": arr.shape[2], "transform": transform}
+        with MemoryFile() as mem:
+            with mem.open(**meta) as dst:
+                dst.write(arr)
+            return mem.read()
+    finally:
+        for s in sources:
+            s.close()
 
 
 @router.post("/report")
@@ -87,15 +108,18 @@ def report(body: ReportIn, user=Depends(sec.require_user), db: Session = Depends
             metrics = json.loads(mp.read_text(encoding="utf-8"))
         obj = {"name": body.name, "created": dt.datetime.now().isoformat(),
                "meta": body.meta or {}, "metrics": metrics}
+        job = _latest_job(body.job)
+        obj["forecast"] = {**job["result"], "job": job["id"]} if job else None
         rec = save_user_file(db, user, json.dumps(obj, ensure_ascii=False, indent=1).encode("utf-8"),
                              body.name + ".json", "report")
         return {"ok": True, "id": rec.id, "name": rec.name, "path": rec.path,
                 "url": f"/api/storage/files/{rec.id}/download"}
     if fmt in ("geotiff", "tiff", "tif"):
-        tif = _latest_risk_tif(body.job)
-        if not tif:
-            raise HTTPException(400, "Нет растра риска для GeoTIFF — сначала рассчитайте карту")
-        rec = save_user_file(db, user, tif.read_bytes(), body.name + ".tif", "risk")
+        job = _latest_job(body.job)
+        data = _risk_tif(job) if job else None
+        if not data:
+            raise HTTPException(400, "Сначала постройте прогнозную карту, затем скачайте GeoTIFF")
+        rec = save_user_file(db, user, data, body.name + ".tif", "risk")
         return {"ok": True, "id": rec.id, "name": rec.name, "path": rec.path,
                 "url": f"/api/storage/files/{rec.id}/download"}
     try:

@@ -9,7 +9,7 @@ from core.config import WEATHER, RISK, RES_RISK
 from core import geo
 from backend.app import security as sec
 from backend.app.db import get_db
-from backend.app.services import risk
+from backend.app.services import risk, explain
 from backend.app.routers.storage import save_user_file
 
 router = APIRouter(prefix="/forecast", tags=["forecast"])
@@ -69,6 +69,11 @@ def job(jid: str, u=Depends(sec.current_user)):
     if not p.exists():
         raise HTTPException(404, "Задание не найдено")
     return json.loads(p.read_text(encoding="utf-8"))
+
+
+@router.get("/jobs/{jid}/explain")
+def why(jid: str, lon: float, lat: float, u=Depends(sec.current_user)):
+    return explain.explain(jid, lon, lat) or {"prob": None, "factors": []}
 
 
 @router.get("/jobs")

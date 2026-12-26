@@ -156,7 +156,18 @@ def colorize(arr, kind):
     rgba[~valid, 3] = 0
     return rgba, legend
 
-def save_png(arr, kind, path):
+def mercator_rows(rgba, bounds):
+    """Перекладывает строки с равномерной широты в проекцию карты (Web Mercator)."""
+    _, s, _, n = bounds
+    h = rgba.shape[0]
+    y = lambda lat: math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+    ys = y(n) - (np.arange(h) + 0.5) / h * (y(n) - y(s))
+    lats = np.degrees(2 * np.arctan(np.exp(ys)) - math.pi / 2)
+    return rgba[np.clip(((n - lats) / (n - s) * h).astype(int), 0, h - 1)]
+
+def save_png(arr, kind, path, bounds=None):
     rgba, legend = colorize(arr, kind)
+    if bounds is not None:
+        rgba = mercator_rows(rgba, bounds)
     Image.fromarray(rgba, "RGBA").save(str(path))
     return legend

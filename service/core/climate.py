@@ -260,7 +260,8 @@ def update_cube(days=40, workers=8):
     for k, v in enumerate(CUBE_VARS):
         new[v] = np.concatenate([cube[v][keep], arr[:, :, k]], axis=0)
     _fill_nan(new)
-    np.savez_compressed(CLIMATE / "cube.npz", **new)
+    np.savez_compressed(CLIMATE / "cube.tmp.npz", **new)
+    (CLIMATE / "cube.tmp.npz").replace(CLIMATE / "cube.npz")
     return new
 
 

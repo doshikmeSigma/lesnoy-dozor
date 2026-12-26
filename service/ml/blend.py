@@ -27,3 +27,12 @@ class Blend(ClassifierMixin, BaseEstimator):
                 except Exception:
                     pass
         return self
+
+class Calibrated:
+    """Ансамбль + изотоническая калибровка, обученная на OOF-прогнозах train."""
+    def __init__(self, estimator, iso):
+        self.estimator, self.iso = estimator, iso
+
+    def predict_proba(self, X):
+        p = self.iso.predict(self.estimator.predict_proba(X)[:, 1])
+        return np.column_stack([1 - p, p])

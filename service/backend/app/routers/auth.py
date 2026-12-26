@@ -107,7 +107,7 @@ def update_settings(body: dict, u=Depends(sec.require_user), db: Session = Depen
         s["model"] = "cat"
     if body.get("horizon") in (24, 48, 72):
         s["horizon"] = body["horizon"]
-    if body.get("export_format") in ("pdf", "jpeg"):
+    if body.get("export_format") in ("pdf", "jpeg", "json", "geotiff"):
         s["export_format"] = body["export_format"]
     if body.get("risk_res") in (0.0009, 0.0027, 0.0045, 0.009):
         s["risk_res"] = body["risk_res"]

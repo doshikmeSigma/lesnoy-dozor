@@ -248,6 +248,11 @@ def run_risk(jid, horizon, kind, district_ids, res, base_date=None, hindcast=Fal
             print(f"[risk] predict: CatBoost threads={_WORKERS}, rows={len(rows)}", flush=True)
             X = _gather_all(feat, rows, end_date.month)
             del feat, static, agg, hv
+            step = max(1, -(-max(h, w) // 500))
+            sel = (rows[:, 0] % step == 0) & (rows[:, 1] % step == 0)
+            if not sel.any():
+                sel[:] = True
+            np.savez_compressed(outdir / f"{did}_feat.npz", X=X[sel], rc=rows[sel])
             model = _local_model(horizon, kind)
             _predict(model, X, rows, prob, ptick)
             del X
@@ -255,7 +260,7 @@ def run_risk(jid, horizon, kind, district_ids, res, base_date=None, hindcast=Fal
 
             t0 = time.perf_counter()
             grid.write_tif(outdir / f"{did}.tif", np.nan_to_num(prob, nan=grid.NODATA), tr)
-            legend = grid.save_png(prob, "risk", outdir / f"{did}.png")
+            legend = grid.save_png(prob, "risk", outdir / f"{did}.png", bounds=b)
             t["save"] = time.perf_counter() - t0
             t["total"] = sum(t.values())
             job["timings"][str(did)] = {k: round(v, 2) for k, v in t.items()}

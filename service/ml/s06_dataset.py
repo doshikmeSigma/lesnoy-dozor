@@ -245,12 +245,12 @@ def main():
     hist = HistIndex.load()
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     fyears = np.array([int(d[:4]) for d in fdates])
-    vy = int(fyears.max()) - 1
-    tr_idx = np.where(fyears < vy)[0]
+    ty = int(fyears.max())
+    tr_idx = np.where(fyears < ty)[0]
     n_extra = len(tr_idx)
     rng_extra = np.random.default_rng(123)
     yy_all = all_days.astype("datetime64[Y]").astype(int) + 1970
-    train_day_mask = yy_all < vy
+    train_day_mask = yy_all < ty
     train_winter = all_days[winter_mask & train_day_mask]
     train_nonwinter = all_days[~winter_mask & train_day_mask]
     neg_counts = {}
@@ -304,10 +304,10 @@ def main():
         print(df.neg_type.value_counts().to_string())
     (ARTIFACTS / "dataset_meta.json").write_text(json.dumps(
         {"n_pos": len(fires), "n_neg_per_horizon": neg_counts,
-         "val_test_balance": "1:1 hard", "features": FEATURES,
+         "test_balance": "1:1 hard", "features": FEATURES,
          "history_features": HIST_FEATURES, "calendar_features": CAL_FEATURES,
          "history_cutoff": "strictly < date_base",
-         "negative_sampling": "val/test: hard 1.5-15 km same-day for EVERY fire (1:1, honest); "
+         "negative_sampling": "test: hard 1.5-15 km same-day for EVERY fire (1:1, honest); "
                               f"train: hard + extra random/winter (LD_WINTER_FRAC={WINTER_FRAC:g}, winter near roads/settlements, train years only); "
                               "never-burned check (this+prev year, 500 m buffer); no fire within 1 km in (base,target]; "
                               "negatives >=1 km from fires and from each other"},

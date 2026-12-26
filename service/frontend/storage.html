@@ -4,7 +4,7 @@
 <header class="top"><a class="brand" href="/app.html"><img src="/img/logo.svg">Лесной дозор</a>
   <nav><a href="/app.html">Карта</a><a href="/cabinet.html">Кабинет</a><button onclick="logout()">Выйти</button></nav></header>
 <div class="card" style="max-width:860px"><h2>Хранилище данных пользователя</h2>
-  <div class="row"><button class="btn sec" id="refreshClim">Обновить суточные климатические данные (задача 7)</button></div>
+  <p class="muted">Архив погоды для прогноза обновляется автоматически раз в сутки.</p>
   <table class="tbl" id="tbl"><tr><th>Файл</th><th>Тип</th><th>Размер</th><th>Создан</th><th></th></tr></table>
 </div>
 <script src="/js/common.js"></script>
@@ -20,10 +20,6 @@ async function load() {
       <a href="#" onclick="del(${f.id});return false">удалить</a></td></tr>`).join("");
 }
 async function del(id) { await api("/api/storage/files/" + id, { method: "DELETE" }); load(); }
-document.getElementById("refreshClim").onclick = async () => {
-  try { toast((await api("/api/rasters/climate/refresh", { method: "POST" })).message); }
-  catch (e) { toast(e.message, false); }
-};
 load();
 </script>
 </body></html>

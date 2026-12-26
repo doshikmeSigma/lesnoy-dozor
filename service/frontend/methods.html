@@ -6,7 +6,7 @@
 <div class="card" style="max-width:900px"><h2>Методы и точность прогноза</h2>
   <div id="desc"></div>
   <h3>Метрики по горизонтам прогноза</h3>
-  <p class="muted">Модель: CatBoost с изотонической калибровкой, отдельная на каждый горизонт. Таблицы разделены на train / validation / test.</p>
+  <p class="muted">Модель: CatBoost с изотонической калибровкой, отдельная на каждый горизонт. Таблицы разделены на train / test.</p>
   <div id="metrics"></div>
   <h3>Распределение вероятностей (boxplot)</h3>
   <div id="boxplot"></div>
@@ -56,21 +56,21 @@ function boxSvg(groups) {
   window.__m = m;
   let html = tableFor("Test (отложенный год)", i => {
       const b = i.cat_at_thr || i.cat; return b ? { ...b, n: i.n_test } : null;
-    }, "precision/recall/f1/f2 — при рабочем пороге F1 (выбран на валидации); roc_auc/pr_auc/brier от порога не зависят.");
-  html += tableFor("Validation", i => i.val_at_thr ? { ...i.val_at_thr, n: i.n_val } : null, "");
+    }, "precision/recall/f1/f2 — при рабочем пороге F1 (выбран на кросс-валидации внутри train); roc_auc/pr_auc/brier от порога не зависят.");
   html += tableFor("Train", i => i.train_at_thr ? { ...i.train_at_thr, n: i.n_train } : null, "");
   if (!html) html = "<p class='muted'>Нет метрик.</p>";
   html += `<p class="muted">Разделение: ${Object.values(m.horizons)[0].split} · обучено ${m.trained_at}</p>`;
   document.getElementById("metrics").innerHTML = html;
   const bp = m.boxplot;
   if (!bp) {
-    document.getElementById("boxplot").innerHTML = "<p class='muted'>График появится после переобучения (s07 добавит квантили вероятностей по train/val/test).</p>";
+    document.getElementById("boxplot").innerHTML = "<p class='muted'>График появится после переобучения (s07 добавит квантили вероятностей по train/test).</p>";
     return;
   }
   let bh = "";
   for (const [h, splits] of Object.entries(bp)) {
     const groups = [];
     for (const [split, data] of Object.entries(splits)) {
+      if (split === "val") continue;
       if (data.pos) groups.push({ label: `${h}ч ${split}+`, q: data.pos, color: "#c62828" });
       if (data.neg) groups.push({ label: `${h}ч ${split}−`, q: data.neg, color: "#2e7d32" });
     }

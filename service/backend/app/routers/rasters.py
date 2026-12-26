@@ -1,5 +1,6 @@
 import io
 import json
+import time
 import datetime as dt
 from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Response
@@ -29,10 +30,11 @@ def _relief_png(var, key):
     info = (meta.get("vars", {}).get(var) or {}).get(key)
     if not info:
         return None
-    tr, w, h, _ = grid.grid_for(info["bounds"], RES_RELIEF)
+    tr, w, h, b = grid.grid_for(info["bounds"], RES_RELIEF)
     src, str_ = grid.read_tif(RASTERS / "relief" / var / "region.tif")
     arr = grid.resample(src, str_, tr, (h, w))
     rgba, _ = grid.colorize(arr, var)
+    rgba = grid.mercator_rows(rgba, b)
     buf = io.BytesIO(); Image.fromarray(rgba, "RGBA").save(buf, "PNG")
     return buf.getvalue()
 
@@ -66,12 +68,22 @@ def climate_png(date: str, var: str):
 
 def _refresh_climate():
     from core import climate
-    try:
-        cube = climate.update_cube(days=40)
-    except Exception:
-        cube = climate.load_cube()
+    cube = climate.update_cube(days=40)
     climate.daily_rasters(cube, n_days=30)
     (CLIMATE / "refresh.json").write_text(json.dumps({"refreshed_at": dt.datetime.now().isoformat()}), encoding="utf-8")
+
+
+def auto_refresh_climate():
+    """Раз в сутки дополняет архив погоды; при ошибке повторяет через час."""
+    while True:
+        mark = CLIMATE / "refresh.json"
+        stale = not mark.exists() or time.time() - mark.stat().st_mtime > 86400
+        if stale and (CLIMATE / "cube.npz").exists():
+            try:
+                _refresh_climate()
+            except Exception as e:
+                print(f"[climate] не удалось обновить архив: {e}", flush=True)
+        time.sleep(3600)
 
 
 @router.post("/climate/refresh")

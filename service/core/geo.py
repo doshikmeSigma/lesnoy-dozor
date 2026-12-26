@@ -124,6 +124,25 @@ def find_district(lon, lat, districts, prepared=None):
             return i
     return None
 
+def dedupe_settlements(feats):
+    """OSM часто хранит один НП дважды: точкой и контуром. Оставляем более подробную запись."""
+    kept, by_name = [], {}
+    for f in sorted(feats, key=lambda f: -len(f["properties"])):
+        if f["geometry"]["type"] != "Point":
+            kept.append(f)
+            continue
+        p = f["properties"]
+        name = str(p.get("name:ru") or p.get("name") or "").strip().lower().replace("ё", "е")
+        lon, lat = f["geometry"]["coordinates"]
+        # одноимённые ближе ~3 км — дубль; безымянные — только ближе ~200 м
+        near = 0.03 if name and name != "нп" else 0.002
+        same = by_name.setdefault(name, [])
+        if any(abs(lat - y) < near and abs(lon - x) < near * 1.8 for x, y in same):
+            continue
+        same.append((lon, lat))
+        kept.append(f)
+    return kept
+
 def load_layer(name, district_ids=None):
     feats = []
     base = LAYERS / name
@@ -134,6 +153,8 @@ def load_layer(name, district_ids=None):
                 feats += load_json(p)["features"]
     elif (base / "all.geojson").exists():
         feats = load_json(base / "all.geojson")["features"]
+    if name == "settlements":
+        feats = dedupe_settlements(feats)
     return {"type": "FeatureCollection", "features": feats}
 
 TO_LOCAL = Transformer.from_crs("EPSG:4326", LOCAL_CRS, always_xy=True)

@@ -7,23 +7,22 @@ const LAYER_RU = { settlements: "Населённые пункты", roads: "Д�
                    fires: "Пожары", burned: "Выгорания", relief: "Рельеф" };
 const RES_LABELS = [[0.0009, "100 м"], [0.0027, "300 м"], [0.0045, "500 м"], [0.009, "1 км"]];
 const ATTR_RU = {
-  id: "ID", date: "Дата", area_ha: "Площадь, га", district_id: "ID района",
-  dist_settl: "До НП, км", dist_road: "До дороги, м", dist_water: "До воды, м",
-  dist_forest: "До кромки леса, м", dist_power: "До ЛЭП, м", dist_rail: "До ж/д, м",
-  elev: "Высота, м", slope: "Уклон, °", aspect: "Экспозиция, °", month: "Месяц",
-  population: "Население, чел.", name: "Название", highway: "Тип дороги",
-  waterway: "Тип водотока", natural: "Природный объект", place: "Тип НП",
-  radius_km: "Радиус, км", zone: "Природная зона", aeroway: "Аэропорт",
-  lc_forest_frac_1km: "Доля леса (1 км)", lc_grass_frac_1km: "Доля трав (1 км)",
-  lc_wetland_frac_1km: "Доля болот (1 км)", prev_fire_dist_km: "До прошл. пожара, км",
-  isdm_prev_dist_km: "До аномалии ИСДМ, км", fire_n10km_30d: "Пожаров 10км/30д",
-  dry_days: "Сухих дней", p7: "Осадки 7д, мм", t7: "Σ темп. 7д, °C", wind_max: "Ветер макс, м/с"
+  name: "Название", place: "Тип", population: "Население, чел.", highway: "Тип дороги", surface: "Покрытие",
+  waterway: "Тип водотока", water: "Тип водоёма", natural: "Объект", landuse: "Назначение", aeroway: "Объект",
+  railway: "Объект", power: "Объект", voltage: "Напряжение, В", date: "Дата", date_start: "Дата начала",
+  area_ha: "Площадь, га", district_id: "Район", lesnichestvo: "Лесничество", aviation_zone: "Зона авиаохраны",
+  det_method: "Способ обнаружения", days: "Длительность, дн. (оценка)", means: "Силы тушения", note: "Примечание",
+  dist_settl: "До населённого пункта, км", dist_road: "До дороги, м", dist_water: "До воды, м",
+  elev: "Высота, м", slope: "Уклон, °", month: "Месяц"
 };
 const VAL_RU = {
+  city: "город", town: "город (малый)", village: "деревня, село", hamlet: "посёлок, хутор",
   motorway: "автомагистраль", trunk: "магистраль", primary: "главная", secondary: "второстепенная",
-  tertiary: "местная", residential: "жилая", service: "служебная", unclassified: "прочая",
-  river: "река", stream: "ручей", canal: "канал", lake: "озеро", reservoir: "водохранилище",
-  city: "город", town: "городок", village: "деревня", hamlet: "хутор", suburb: "пригород"
+  tertiary: "местная", unclassified: "прочая", residential: "жилая", track: "грунтовая (полевая, лесная)",
+  asphalt: "асфальт", paved: "твёрдое", unpaved: "без покрытия", gravel: "гравий", ground: "грунт",
+  dirt: "грунт", concrete: "бетон", compacted: "уплотнённый грунт", sand: "песок",
+  river: "река", stream: "ручей", canal: "канал", lake: "озеро", reservoir: "водохранилище", pond: "пруд",
+  water: "водоём", wood: "лес", forest: "лес", aerodrome: "аэродром", rail: "железная дорога", line: "линия электропередачи"
 };
 const POLY = ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false];
 const LINE = ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false];
@@ -105,14 +104,22 @@ function reorder() {
   ids.sort((a, b) => rank(a) - rank(b));
   for (const id of ids) map.moveLayer(id);
 }
-function popupHtml(p) {
-  return "<table>" + Object.entries(p || {}).filter(([k, v]) => v !== null && v !== "" && k !== "note")
-    .map(([k, v]) => {
-      const label = ATTR_RU[k] || k;
-      const val = VAL_RU[v] || v;
-      return `<tr><td><b>${label}</b></td><td>${val}</td></tr>`;
-    }).join("") + "</table>";
+function ruValue(key, p) {
+  let v = key === "name" ? (p["name:ru"] || p.name) : p[key];
+  if (v === null || v === undefined || v === "") return null;
+  if (key === "district_id") return (state.districts.find(d => d.id === +v) || {}).name || null;
+  if (key === "date" || key === "date_start") return String(v).split("-").reverse().join(".");
+  if (VAL_RU[v]) return VAL_RU[v];
+  // латиницу без перевода не показываем
+  return /[a-z]/i.test(v) && !/[а-яё]/i.test(v) ? null : v;
 }
+function popupHtml(p, layerId) {
+  const title = LAYER_RU[layerId.split("-")[0]] || "Объект";
+  const rows = Object.entries(ATTR_RU).map(([k, label]) => [label, ruValue(k, p || {})])
+    .filter(([, v]) => v !== null).map(([label, v]) => `<tr><td><b>${label}</b></td><td>${escapeHtml(v)}</td></tr>`);
+  return `<b>${title}</b><table>${rows.join("")}</table>`;
+}
+function escapeHtml(v) { return String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function removeGeoJson(name) {
   for (const s of LAYER_SPECS[name] || []) if (map.getLayer(s.id)) map.removeLayer(s.id);
   if (map.getSource("src_" + name)) map.removeSource("src_" + name);
@@ -135,18 +142,66 @@ function removeImage(id) {
 function addImage(id, url, b, opacity) {
   removeImage(id);
   map.addSource(id, { type: "image", url, coordinates: [[b[0], b[3]], [b[2], b[3]], [b[2], b[1]], [b[0], b[1]]] });
-  map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": opacity, "raster-fade-duration": 0 } });
+  map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": opacity, "raster-fade-duration": 0, "raster-resampling": "nearest" } });
 }
 function registerLayerEvents() {
   for (const id of INTERACTIVE) {
     map.on("click", id, e => {
       if (!e.features || !e.features.length) return;
       new maplibregl.Popup({ maxWidth: "340px" }).setLngLat(e.lngLat)
-        .setHTML(popupHtml(e.features[0].properties)).addTo(map);
+        .setHTML(popupHtml(e.features[0].properties, id)).addTo(map);
     });
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
   }
+}
+
+let whyPopup = null, whyTimer = null, whySeq = 0;
+function hideTip() {
+  whySeq++; clearTimeout(whyTimer);
+  if (whyPopup) { whyPopup.remove(); whyPopup = null; }
+}
+function closeWhy() { hideTip(); $("#whyCard").classList.add("hidden"); }
+function whyHtml(r) {
+  const level = r.prob >= 0.5 ? "высокий риск" : "повышенный риск";
+  const list = r.factors.map(f => `<li><div class="why-row"><span>${f.title}</span><b>${f.share}%</b></div>
+    <div class="why-bar"><i style="width:${f.share}%"></i></div><small>${f.details.join(" · ")}</small></li>`).join("");
+  return `<button class="why-close" onclick="closeWhy()" aria-label="Закрыть">×</button>
+    <div class="why-prob">${Math.round(r.prob * 100)}%<span>${level}</span></div>
+    <p>Вероятная причина: <b>${r.factors[0].cause}</b></p>
+    <h4>Вклад факторов в повышение риска</h4><ul>${list}</ul>
+    <small>Проценты показывают долю каждого фактора среди тех, что повышают риск (вместе около 100%). Это оценка модели, не установленная причина пожара.</small>`;
+}
+async function showWhy(at, pinned) {
+  const seq = ++whySeq;
+  try {
+    const r = await api(`/api/forecast/jobs/${state.riskJob}/explain?lon=${at.lng}&lat=${at.lat}`);
+    if (seq !== whySeq) return;
+    if (whyPopup) { whyPopup.remove(); whyPopup = null; }
+    if (r.prob === null || !r.factors.length) return;
+    if (pinned) {
+      const card = $("#whyCard");
+      card.innerHTML = whyHtml(r); card.className = "why" + (r.prob >= 0.5 ? " high" : "");
+      card.scrollTop = 0;
+    } else {
+      whyPopup = new maplibregl.Popup({ className: "tip", closeButton: false, closeOnClick: false, offset: 14 })
+        .setLngLat(at).setHTML(`<b>${Math.round(r.prob * 100)}% · ${r.factors[0].cause}</b><br>Нажмите, чтобы увидеть все факторы`).addTo(map);
+    }
+  } catch (e) { if (pinned) toast(e.message, false); }
+}
+function registerWhyEvents() {
+  map.on("mousemove", e => {
+    if (!state.riskJob) return;
+    hideTip();
+    whyTimer = setTimeout(() => showWhy(e.lngLat, false), 250);
+  });
+  map.on("click", e => {
+    if (!state.riskJob) return;
+    hideTip();
+    const layers = INTERACTIVE.filter(id => map.getLayer(id));
+    if (!map.queryRenderedFeatures(e.point, { layers }).length) showWhy(e.lngLat, true);
+  });
+  map.getCanvas().addEventListener("mouseleave", hideTip);
 }
 
 async function init() {
@@ -181,6 +236,7 @@ async function init() {
   bindUI();
   map.on("load", async () => {
     registerLayerEvents();
+    registerWhyEvents();
     try { state.districts = await api("/api/geo/districts"); } catch (e) { toast(e.message, false); }
     renderDistricts();
     loadSources();
@@ -276,11 +332,24 @@ function legend(obj) {
 }
 
 function firesQuery() {
-  const ex = [...$("#exMonths").selectedOptions].map(o => o.value).join(",");
-  return `start=${$("#fireStart").value}&end=${$("#fireEnd").value}&exclude=${ex}` +
+  return `start=${$("#fireStart").value}&end=${$("#fireEnd").value}` +
          (ids().length ? `&districts=${idsParam()}` : "");
 }
+let fireSeq = 0, fireTimer = null;
+function scheduleFires() {
+  clearTimeout(fireTimer);
+  fireTimer = setTimeout(() => {
+    const fs = $("#fireStart"), fe = $("#fireEnd");
+    if (!fs.value || !fe.value) return;
+    fs.value = [fs.min, fs.value, fs.max].sort()[1];
+    fe.value = [fe.min, fe.value, fe.max].sort()[1];
+    if (fs.value > fe.value) { toast("Начальная дата позже конечной", false); return; }
+    $("#firesChk").checked = true;
+    applyFires();
+  }, 700);
+}
 async function applyFires() {
+  const seq = ++fireSeq;
   ["fires", "burned"].forEach(removeGeoJson);
   state.fires = state.burned = null;
   if (!$("#firesChk").checked) { fillPlaceAfter(); return; }
@@ -288,10 +357,12 @@ async function applyFires() {
     const q = firesQuery();
     const pts = await api(`/api/fires/points?${q}`);
     const brn = await api(`/api/fires/burned?${q}`);
+    if (seq !== fireSeq) return;
     state.firesData = pts.features;
     addGeoJson("burned", brn); state.burned = true;
     addGeoJson("fires", pts); state.fires = true;
     toast(`Пожаров по запросу: ${pts.features.length}`);
+    if (!$("#drawer").classList.contains("hidden")) showTable();
   } catch (e) { toast(e.message, false); }
   fillPlaceAfter();
 }
@@ -300,7 +371,7 @@ function showTable() {
   const cols = ["id", "date", "area_ha", "district_id", "dist_settl", "dist_road", "dist_water", "elev", "slope", "month"];
   $("#tblWrap").innerHTML = `<table class="tbl"><tr>${cols.map(c => `<th>${ATTR_RU[c] || c}</th>`).join("")}</tr>` +
     state.firesData.slice(0, 500).map(f =>
-      `<tr>${cols.map(c => `<td>${f.properties[c] ?? ""}</td>`).join("")}</tr>`).join("") + "</table>" +
+      `<tr>${cols.map(c => `<td>${escapeHtml((c === "district_id" ? ruValue(c, f.properties) : f.properties[c]) ?? "")}</td>`).join("")}</tr>`).join("") + "</table>" +
     `<div class="muted">Показано до 500 строк из ${state.firesData.length}</div>`;
   $("#drawer").classList.remove("hidden");
 }
@@ -348,7 +419,7 @@ async function runRisk(){
     const j=await poll(`/api/forecast/jobs/${job}`,2000,x=>jobStatus(`Расчёт рисков… ${x.progress||0}%${x.stage?" · "+x.stage:""} · ${fmtElapsed(Date.now()-t0)}`));
     jobStatus("");
     if(j.status!=="done"){toast(j.error||"Ошибка расчёта",false);return;}
-    state.risk.forEach(removeImage);state.risk=[];
+    closeWhy();state.risk.forEach(removeImage);state.risk=[];state.riskJob=job;
     state.placeAfter="";$("#placeAfter").value="";
     for(const d of j.result.districts){const id="risk_"+d.id;addImage(id,`/api/forecast/jobs/${job}/png/${d.id}`,d.bounds,0.8);state.risk.push(id);}
     reorder();
@@ -358,11 +429,10 @@ async function runRisk(){
     if(hind){
       $("#fireStart").value=base;
       $("#fireEnd").value=target;
-      [...$("#exMonths").options].forEach(o=>o.selected=false);
       $("#firesChk").checked=true;
       await applyFires();
       toast(`Режим проверки: показаны реальные пожары окна ${fmtDate(base)}…${fmtDate(target)}`);
-    }else{toast(`Карта рисков готова (${h} ч, CatBoost)`);}
+    }else{toast(`Карта готова. Нажмите на очаг, чтобы увидеть факторы`);}
   }catch(e){jobStatus("");toast(e.message,false);}
 }
 function fillPlaceAfter() {
@@ -372,39 +442,50 @@ function fillPlaceAfter() {
     active.map(n => `<option value="${n}">${LAYER_RU[n] || n}</option>`).join("");
 }
 async function makeReport() {
+  const format = $("#reportFormat").value;
   try {
-    map.triggerRepaint();
-    await new Promise(r => map.once("idle", r));
-    const dataUrl = map.getCanvas().toDataURL("image/jpeg", 0.9);
+    let dataUrl = "";
+    if (format === "pdf" || format === "jpeg") {
+      const idle = new Promise(r => map.once("idle", r));
+      map.triggerRepaint();
+      await idle;
+      dataUrl = map.getCanvas().toDataURL("image/jpeg", 0.9);
+    }
     const r = await api("/api/storage/report", { method: "POST", body: JSON.stringify({
-      name: "map_" + today(), format: state.settings.export_format, data_url: dataUrl,
+      name: "map_" + today(), format, data_url: dataUrl, job: state.riskJob || "",
       meta: { horizon: +$("#horizon").value, base_date: $("#baseDate").value, districts: ids() } }) });
-    toast("Отчёт сохранён в хранилище: " + r.name);
+    const a = document.createElement("a");
+    a.href = r.url; a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
+    toast("Отчёт скачан и сохранён в хранилище: " + r.name);
   } catch (e) { toast(e.message, false); }
+}
+function syncSegments() {
+  document.querySelectorAll("#horizonSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === $("#horizon").value));
+  if (state.settings) { $("#reportFormat").value = state.settings.export_format; $("#riskRes").value = String(state.settings.risk_res); }
 }
 
 function bindUI(){
+  document.querySelectorAll("#horizonSeg button").forEach(b=>b.onclick=()=>{$("#horizon").value=b.dataset.v;document.querySelectorAll("#horizonSeg button").forEach(x=>x.classList.toggle("on",x===b));saveSettings({horizon:+b.dataset.v});});
+  $("#districtSearch").oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll("#districtList label").forEach(l=>l.classList.toggle("hidden",!l.textContent.toLowerCase().includes(q)));};
+  syncSegments();
   const bd=$("#baseDate"),hc=$("#hindcast"),fs=$("#fireStart"),fe=$("#fireEnd");
   const mn=()=>(state.fireRange&&state.fireRange.min)||"2016-01-01";
   const clampFire=()=>{const t=today(),m=mn();if(fs.value){if(fs.value<m)fs.value=m;if(fs.value>t)fs.value=t;}if(fe.value){if(fe.value<m)fe.value=m;if(fe.value>t)fe.value=t;}};
   const syncDate=()=>{const t=today(),m=mn();bd.max=t;bd.min=m;if(!hc.checked){bd.value=t;bd.disabled=true;fs.value=m;fe.value=t;clampFire();if($("#firesChk").checked)applyFires();}else{bd.disabled=false;if(!bd.value||bd.value>t)bd.value=t;if(bd.value<m)bd.value=m;}};
   hc.onchange=syncDate;
   bd.onchange=()=>{const t=today(),m=mn();if(bd.value>t)bd.value=t;if(bd.value<m)bd.value=m;};
-  fs.onchange=clampFire;
-  fe.onchange=clampFire;
-  $("#fireStartBtn").onclick=()=>{fs.value=mn();};
-  $("#fireEndBtn").onclick=()=>{fe.value=today();};
+  fs.onchange=scheduleFires;
+  fe.onchange=scheduleFires;
+  $("#fireStartBtn").onclick=()=>{fs.value=mn();scheduleFires();};
+  $("#fireEndBtn").onclick=()=>{fe.value=today();scheduleFires();};
   syncDate();
   $("#zin").onclick=()=>map.zoomIn();
   $("#zout").onclick=()=>map.zoomOut();
   $("#layersBtn").onclick=()=>$("#layersPop").classList.toggle("hidden");
-  let pan=true;
-  $("#panBtn").onclick=()=>{pan=!pan;pan?map.dragPan.enable():map.dragPan.disable();$("#panBtn").style.background=pan?"#fff":"#c8e6c9";};
   document.querySelectorAll('input[name="base"]').forEach(r=>r.onchange=()=>{const osm=r.value==="osm";map.setLayoutProperty("osm","visibility",osm?"visible":"none");map.setLayoutProperty("sat","visibility",osm?"none":"visible");});
   document.querySelectorAll("input[data-layer]").forEach(ch=>ch.onchange=()=>reloadVector(ch.dataset.layer));
   document.querySelectorAll('input[name="relief"]').forEach(r=>r.onchange=()=>showRelief(r.value));
   $("#regionChk").onchange=showRegion;
-  $("#firesApply").onclick=applyFires;
   $("#firesChk").onchange=applyFires;
   $("#tableBtn").onclick=showTable;
   $("#drawerClose").onclick=()=>$("#drawer").classList.add("hidden");
@@ -415,8 +496,28 @@ function bindUI(){
   $("#confirmNo").onclick=()=>$("#confirmModal").classList.add("hidden");
   $("#placeAfter").onchange=()=>{state.placeAfter=$("#placeAfter").value;reorder();toast(state.placeAfter?`Карта рисков размещена под слоем «${LAYER_RU[state.placeAfter]||state.placeAfter}»`:"Карта рисков размещена под всеми слоями");};
   $("#reportBtn").onclick=makeReport;
-  $("#settingsBtn").onclick=()=>{$("#setModel").value=state.settings.model;$("#setHorizon").value=String(state.settings.horizon);$("#setFormat").value=state.settings.export_format;$("#setRes").value=String(state.settings.risk_res);$("#settingsModal").classList.remove("hidden");};
-  $("#setClose").onclick=()=>$("#settingsModal").classList.add("hidden");
-  $("#setSave").onclick=async()=>{try{state.settings=await api("/api/auth/settings",{method:"PUT",body:JSON.stringify({model:$("#setModel").value,horizon:+$("#setHorizon").value,export_format:$("#setFormat").value,risk_res:+$("#setRes").value})});$("#horizon").value=String(state.settings.horizon);$("#settingsModal").classList.add("hidden");toast("Настройки сохранены");}catch(e){toast(e.message,false);}};
+  $("#riskRes").onchange=()=>saveSettings({risk_res:+$("#riskRes").value});
+  $("#reportFormat").onchange=()=>saveSettings({export_format:$("#reportFormat").value});
+  window.addEventListener("hashchange",showPage);
+  document.querySelectorAll("header.top nav a, header.top .brand").forEach(a=>a.onclick=e=>{
+    e.preventDefault();
+    const page=a.getAttribute("href").slice(1).replace(".html","");
+    location.hash=page==="app"?"":page;
+  });
+  showPage();
+}
+async function saveSettings(change) {
+  Object.assign(state.settings, change);
+  try { await api("/api/auth/settings", { method: "PUT", body: JSON.stringify(change) }); }
+  catch (e) { toast(e.message, false); }
+}
+// Разделы открываются поверх карты: сама карта не перезагружается и ничего не теряет
+function showPage() {
+  const page = location.hash.slice(1), known = ["data", "methods", "storage", "cabinet"].includes(page);
+  const view = $("#pageView");
+  view.classList.toggle("hidden", !known);
+  if (known) view.contentWindow.location.replace(`/${page}.html`);
+  document.querySelectorAll("header.top nav a").forEach(a =>
+    a.classList.toggle("on", a.getAttribute("href") === `/${known ? page : "app"}.html`));
 }
 init();

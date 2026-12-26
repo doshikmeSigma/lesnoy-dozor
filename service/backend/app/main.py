@@ -1,3 +1,4 @@
+import threading
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +19,7 @@ for r in (auth, geo, rasters, fires, weather, forecast, storage, info):
 def startup():
     ensure_dirs()
     Base.metadata.create_all(engine)
+    threading.Thread(target=rasters.auto_refresh_climate, daemon=True).start()
 
 @app.get("/api/health")
 def health():
