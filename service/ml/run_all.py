@@ -5,10 +5,11 @@ import sys
 import time
 import numpy as np
 from core.config import CLIMATE, GEO, LAYERS, RASTERS, FIRES, ARTIFACTS, ROOT
-from ml import s01_boundaries, s02_osm, s03_relief, s04_fires, s05_climate, s10_landcover
+from ml import s01_boundaries, s02_osm, s03_relief, s04_fires, s05_climate, s10_landcover, s10b_lc_radius
 
 LAYER_NAMES = ["settlements", "roads", "rail", "power", "water", "airports", "forest"]
 LC_VARS = ("forest", "grass", "wetland")
+LC_RADIUS_VARS = tuple(f"{v}_{r}km" for v in LC_VARS for r in (3, 5))
 
 
 def _count(p):
@@ -50,6 +51,11 @@ def main():
         run("s10 топливо WorldCover", s10_landcover.main)
     else:
         print("\n=== s10 топливо WorldCover уже готово, пропуск ===")
+    lc_done = any(n.startswith("s10 ") for n, _ in steps)
+    if lc_done or not all((RASTERS / "landcover" / f"{v}.tif").exists() for v in LC_RADIUS_VARS):
+        run("s10b топливо в радиусах 3 и 5 км", s10b_lc_radius.main)
+    else:
+        print("\n=== s10b радиусы 3/5 км уже готовы, пропуск ===")
     if a.train:
         from ml import s06_dataset
         run("s06 датасеты 24/48/72", s06_dataset.main)
@@ -70,7 +76,7 @@ def main():
         ("климат-куб", CLIMATE / "cube.npz"),
     ]
     checks += [(f"слой {n}", LAYERS / n / "all.geojson") for n in LAYER_NAMES]
-    checks += [(f"топливо {v}", RASTERS / "landcover" / f"{v}.tif") for v in LC_VARS]
+    checks += [(f"топливо {v}", RASTERS / "landcover" / f"{v}.tif") for v in LC_VARS + LC_RADIUS_VARS]
     if a.train:
         checks += [("метрики", ARTIFACTS / "metrics.json")]
         checks += [(f"модель {h} ч", ARTIFACTS / f"model_{h}_cat.joblib") for h in (24, 48, 72)]
